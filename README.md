@@ -8,6 +8,7 @@
 
 ## 怎么玩
 
+- **在线试玩**：<https://mwth666.github.io/nefu-campus-explorer/>（GitHub Pages，打开即玩）。
 - **最省事**：直接双击打开 `dist/index.html`（单文件，全部代码、样式、贴图都内联在里面，离线也能跑）。
 - **开发模式**：
 

@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# WorkBuddy / IDE caches
+.workbuddy/
+*.miora
+.vscode/
+.idea/
+
+# development screenshots and third-party reference photos
+shots/
+searched-images/
+
+# OSM debug artifacts (source data data/nefu_osm.json is kept)
+data/map_debug.png
+data/map_debug.svg
+data/map_sw.png
+data/map_sw.svg
+
+# logs and OS files
+*.log
+.DS_Store
+Thumbs.db

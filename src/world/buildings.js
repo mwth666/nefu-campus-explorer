@@ -138,6 +138,20 @@ class HeroKit {
     geo.translate(px, py, pz);
     this._push(this.plain, key, geo);
   }
+  // 局部坐标盒子：先按局部偏移平移，再绕 (ox,oy,oz) 旋转 ry，最后平移到 (ox,oy,oz)
+  boxL(key, ox, oy, oz, ry, lx, ly, lz, w, h, d) {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.translate(lx, ly, lz);
+    if (ry) g.rotateY(ry);
+    g.translate(ox, oy, oz);
+    this._push(this.plain, key, g);
+  }
+  torus(key, px, py, pz, R, tube, seg = 24, tseg = 8, rx = 0) {
+    const g = new THREE.TorusGeometry(R, tube, tseg, seg);
+    if (rx) g.rotateX(rx);
+    g.translate(px, py, pz);
+    this._push(this.plain, key, g);
+  }
   hipRoof(w, d, h, px, baseY, pz, key = 'roofSlate', ridgeFrac = 0.62, ridgeDepth = 1.4) {
     const g = hipRoofGeometry(w, d, h, ridgeFrac, ridgeDepth);
     g.translate(px, baseY, pz);
@@ -166,7 +180,7 @@ class HeroKit {
       if (!merged) continue;
       const mat = this.ctx.mats[key] || this.ctx.mats.trimCream;
       const mesh = new THREE.Mesh(merged, mat);
-      const noShadow = key === 'glass' || key === 'lobbyGlass' || key === 'windowDark';
+      const noShadow = key === 'glass' || key === 'lobbyGlass' || key === 'glassWarm' || key === 'windowDark';
       mesh.castShadow = !noShadow; mesh.receiveShadow = true;
       this.group.add(mesh);
     }
@@ -362,10 +376,21 @@ function addHipBlock(k, obb, opts) {
   k.box('baseStone', W + 2.4, 1.0, D + 2.2, 0, 0.5, 0);
   facadeWithDoor(k, style, W, H, D, 0, 0, 0, door);
   k.box('trimCream', W + 2.2, 0.55, D + 2.2, 0, H + 0.2, 0);
-  // hipped roof
-  k.hipRoof(W + overhang * 2, D + overhang * 2, roofH, 0, H + 0.45, 0, 'roofSlate', topRidge, 1.5);
-  // eave shadow strip
-  k.box('trimCream', W + overhang * 2 + 0.2, 0.22, D + overhang * 2 + 0.2, 0, H + 0.5, 0);
+  if (opts.flatRoof) {
+    // 现代平屋顶：深色挑檐底面 + 浅色檐口板 + 屋面设备
+    const oh = opts.flatRoof.overhang ?? 4.6, slab = opts.flatRoof.slab ?? 0.55;
+    k.box('roofDark', W + oh * 2, 0.26, D + oh * 2, 0, H + 0.46, 0);
+    k.box('trimWhite', W + oh * 2 + 0.5, slab, D + oh * 2 + 0.5, 0, H + 0.59 + slab / 2, 0);
+    k.box('roofSlate', W - 6, 0.32, D - 6, 0, H + 0.59 + slab + 0.16, 0);
+    k.box('trimWhite', W * 0.4, 2.4, D * 0.48, 0, H + 0.59 + slab + 1.5, -2);
+    k.box('roofDark', W * 0.4 + 0.7, 0.22, D * 0.48 + 0.7, 0, H + 0.59 + slab + 2.8, -2);
+    for (const x of [-W * 0.3, W * 0.3]) k.box('roofUnit', 4.4, 1.3, 3.4, x, H + 0.59 + slab + 0.8, -6);
+  } else {
+    // hipped roof
+    k.hipRoof(W + overhang * 2, D + overhang * 2, roofH, 0, H + 0.45, 0, 'roofSlate', topRidge, 1.5);
+    // eave shadow strip
+    k.box('trimCream', W + overhang * 2 + 0.2, 0.22, D + overhang * 2 + 0.2, 0, H + 0.5, 0);
+  }
   return { W, H, D };
 }
 
@@ -397,13 +422,39 @@ function buildJinxiu(k, obb) {
     k.hipRoof(6.4, 3.6, 1.1, x, H + 3.1, 3.2, 'roofSlate', 0.4, 0.6);
     k.box('windowDark', 3.2, 1.1, 0.15, x, H + 2.0, 4.74);
   }
+  // 屋顶中央圆形玻璃厅（实景图顶部标志性的圆筒形玻璃塔）
+  {
+    const rz = 1.5, b0 = H + 0.45, b1 = H + 0.95, t1 = H + 5.15;
+    k.cyl('trimCream', 8.3, 8.6, b1 - b0, 28, 0, (b0 + b1) / 2, rz);
+    k.cyl('lobbyGlass', 7.55, 7.7, t1 - b1, 28, 0, (b1 + t1) / 2, rz);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      k.box('trimCream', 0.26, t1 - b1, 0.3, Math.cos(a) * 7.66, (b1 + t1) / 2, rz + Math.sin(a) * 7.66, -a);
+    }
+    k.cyl('trimCream', 8.45, 8.45, 0.55, 28, 0, t1 + 0.275, rz);
+    k.torus('trimCream', 0, t1 + 1.0, rz, 7.85, 0.07, 36, 6, Math.PI / 2);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      k.box('trimCream', 0.1, 0.45, 0.1, Math.cos(a) * 7.85, t1 + 0.78, rz + Math.sin(a) * 7.85, -a);
+    }
+    k.cyl('roofSlate', 0.5, 7.4, 1.2, 28, 0, t1 + 1.15, rz);
+    k.cyl('gold', 0.08, 0.14, 1.3, 10, 0, t1 + 2.35, rz);
+  }
+  // 入口上方的圆形校徽
+  k.torus('brass', 0, 9.3, fz + 0.38, 1.2, 0.11, 36, 8);
+  {
+    const d = new THREE.CylinderGeometry(1.08, 1.08, 0.14, 32);
+    d.rotateX(Math.PI / 2);
+    k.raw('lobbyGlass', d, 0, 9.3, fz + 0.36);
+  }
 }
 
 function buildDanqing(k, obb) {
   // 真实楼层：地上十层，每层 3.6m；正门开在二层（台基 1.0m + 一个层高 = 4.6m）
   const FH = 3.6, LAND_Y = 1.0 + FH;
   const { W, H, D } = addHipBlock(k, obb, {
-    style: 'cream', D: 29, floors: 10, roofH: 4.4, overhang: 2.8, topRidge: 0.58,
+    style: 'cream', D: 29, floors: 10,
+    flatRoof: { overhang: 5.4, slab: 0.6 },
     door: { w: 4.2, h: 4.45, y0: LAND_Y },
   });
   const fz = D / 2;
@@ -420,6 +471,19 @@ function buildDanqing(k, obb) {
     k.box('trimCream', 1.5, H, 0.55, x, H / 2, fz + 0.12);
   }
   k.box('trimCream', W + 0.6, 0.55, D + 0.6, 0, H / 2 + 1.8, 0);
+  // 通高玻璃中庭（二层门廊之上，对应实景图中央的竖向玻璃幕墙）
+  {
+    const gy0 = LAND_Y + 5.35, gy1 = H - 0.45;
+    k.box('glassWarm', 14, gy1 - gy0, 0.24, 0, (gy0 + gy1) / 2, fz + 0.13);
+    for (const x of [-7, -3.5, 0, 3.5, 7]) k.box('trimCream', 0.34, gy1 - gy0, 0.36, x, (gy0 + gy1) / 2, fz + 0.2);
+    for (let y = gy0 + 3.6; y < gy1 - 0.5; y += 3.6) k.box('trimCream', 14.4, 0.2, 0.4, 0, y, fz + 0.2);
+  }
+  // 门廊上方的红色条幅（实景图入口处的红底横幅）
+  k.box('redSign', 17.2, 2.9, 0.24, 0, 10.9, fz + 6.55);
+  k.addSign({
+    text: '把国土绘成丹青', width: 1300, height: 190, color: '#ffe6a8',
+    font: `700 118px ${CN_SERIF}`, stroke: 'rgba(70,18,10,0.9)', strokeWidth: 8, letterSpacing: 8,
+  }, 16.4, 2.4, 0, 10.9, fz + 6.72);
 
   // ---- 二层大台阶：下段 8 级 → 中间平台 → 上段 8 级 → 门廊平台
   const STEP_H = LAND_Y / 16;
@@ -472,11 +536,11 @@ function buildDanqing(k, obb) {
   k.box('lobbyGlass', 10, 4.6, 0.45, 62, LAND_Y + 2.3, fz + 0.3);
   // signs
   k.addSign({ text: '丹青楼', width: 880, height: 220, color: '#f0cc88', font: `700 146px ${CN_SERIF}`, stroke: 'rgba(45,28,10,0.9)', strokeWidth: 12, letterSpacing: 10 },
-    10.5, 2.6, 0, 12.6, fz + 0.55);
-  // roof vents
+    10.5, 2.6, 0, 14.4, fz + 0.55);
+  // roof vents（落在平屋顶上）
   for (const x of [-64, 0, 64]) {
-    k.box('trimCream', 4.2, 1.8, 3.2, x, H + 2.2, -4.5);
-    k.box('roofDark', 4.6, 0.25, 3.6, x, H + 3.2, -4.5);
+    k.box('trimCream', 4.2, 1.8, 3.2, x, H + 2.55, -4.5);
+    k.box('roofDark', 4.6, 0.25, 3.6, x, H + 3.55, -4.5);
   }
   return { W, H, D };
 }
@@ -584,12 +648,12 @@ function buildScienceHall(k, obb) {
 }
 
 function buildMuseum(k, obb) {
-  const W = 110, D = 42, H = 21.6, style = 'museumStone';
+  const W = 110, D = 42, H = 33.6, style = 'museumStone';
   const fz = D / 2;
   k.box('baseStone', W + 3.2, 1.2, D + 3.4, 0, 0.6, 0);
   facadeWithDoor(k, style, W, H, D, 0, 0, 0, { w: 4.6, h: 4.75 });
   // dark recessed bands
-  for (const y of [7.45, 14.65, 21.45]) {
+  for (const y of [7.45, 14.65, 21.45, 28.65]) {
     k.box('bronze', W + 1.1, 0.55, D + 1.1, 0, y, 0);
   }
   // stone pilasters
@@ -603,6 +667,14 @@ function buildMuseum(k, obb) {
   k.roof(W - 2, 0.45, D - 2, 0, H + 0.6, 0, 'roofDark');
   k.box('trimWhite', W * 0.56, 2.8, D * 0.5, 0, H + 2.25, -3);
   k.roof(W * 0.56 + 1.4, 0.4, D * 0.5 + 1.4, 0, H + 3.65, -3, 'roofSlate');
+  // 正面两角的楼梯塔（实景图里高耸的白色竖向体量）
+  for (const sx of [-1, 1]) {
+    const tx = sx * (W / 2 + 2.6);
+    k.facade(style, 6.6, H + 6.4, 10.5, tx, 0, fz - 3.2);
+    k.box('trimWhite', 7.4, 0.55, 11.3, tx, H + 6.7, fz - 3.2);
+    k.roof(7.0, 0.32, 10.9, tx, H + 7.0, fz - 3.2, 'roofDark');
+    for (let y = 4.6; y < H + 5.2; y += 3.6) k.box('windowDark', 2.2, 1.9, 0.16, tx, y, fz + 2.07);
+  }
 
   // grand entrance on the front (+Z, toward the bridge)
   k.box('baseStone', 34, 1.0, 9.0, 0, 0.5, fz + 4.0);
@@ -645,6 +717,22 @@ function buildMuseum(k, obb) {
   }, 15.0, 3.75, W / 2 + 0.55, 17.8, -4, Math.PI / 2);
   k.roof(6, 1.5, 4, -28, H + 3.8, -3, 'roofUnit');
   k.roof(5, 1.2, 4, 28, H + 3.8, -3, 'roofUnit');
+  // 馆前广场两侧的铜鹿雕塑（实景图广场上的鹿群）
+  const deer = (x, z, ry, s = 1, y0 = 0.18) => {
+    const B = (lx, ly, lz, w, h, d) => k.boxL('bronze', x, y0, z, ry, lx * s, ly * s, lz * s, w * s, h * s, d * s);
+    B(0, 0.95, 0, 1.35, 0.62, 0.5);
+    B(0.66, 1.26, 0, 0.3, 0.66, 0.28);
+    B(0.86, 1.62, 0, 0.48, 0.3, 0.26);
+    B(0.98, 1.84, 0.13, 0.09, 0.34, 0.09); B(0.98, 1.84, -0.13, 0.09, 0.34, 0.09);
+    B(1.06, 1.7, 0, 0.2, 0.16, 0.2);
+    for (const [lx, lz] of [[-0.44, 0.16], [-0.44, -0.16], [0.42, 0.16], [0.42, -0.16]]) B(lx, 0.36, lz, 0.1, 0.72, 0.1);
+  };
+  k.box('baseStone', 17, 0.18, 5.6, -25, 0.09, fz + 10.5);
+  k.box('baseStone', 17, 0.18, 5.6, 25, 0.09, fz + 10.5);
+  deer(-25.5, fz + 10.4, 0.35, 1.15);
+  deer(-23.2, fz + 11.4, -0.25, 0.95);
+  deer(25.4, fz + 10.6, Math.PI - 0.3, 1.1);
+  deer(27.6, fz + 11.3, Math.PI + 0.4, 0.92);
 }
 
 function buildChengdong(k, obb) {
@@ -786,12 +874,12 @@ function buildGymSmall(k, obb) {
 
 // ----------------------------------------------------------------------------- generic buildings
 const GENERIC_SIGNS = {
-  '奥林学院': '奥林学院', '理学实验楼': '理学实验楼', '理学楼': '理学楼', '野生动物资源学院': '野生动物资源学院',
+  '奥林学院': '奥林学院', '理学实验楼': '理学实验楼', '理学楼': '理学楼', '野生动物与自然保护地学院': '野生动物与自然保护地学院',
   '文法楼': '文法楼', '专家公寓': '专家公寓', '逸夫教学楼': '逸夫教学楼', '逸夫实验楼': '逸夫实验楼',
-  '工程楼': '工程楼', '交通学院': '交通学院', '行政楼': '行政楼', '交通楼2': '交通楼',
+  '工程楼': '工程楼', '土木与交通学院': '土木与交通学院', '行政楼': '行政楼', '交通楼2': '交通楼',
   '第九学生公寓': '第九学生公寓', '第十一学生公寓': '第十一学生公寓', '第十二学生公寓': '第十二学生公寓',
   '第十三学生公寓': '第十三学生公寓', '研究生公寓8号楼': '研究生公寓', '木制品实验教学示范中心': '木制品实验中心',
-  '锦侨楼': '锦侨楼', '汽车工程技术中心': '汽车工程技术中心', '东北林业大学家具学院': '家具学院',
+  '锦侨楼': '锦侨楼', '汽车工程技术中心': '汽车工程技术中心', '家居与艺术设计学院': '家居与艺术设计学院',
   '教学实验楼': '教学实验楼', '黑龙江中医药大学': '黑龙江中医药大学', '黑龙江中医药大学体育馆': '中医药大学体育馆',
   '东北林业大学校医院': '校医院', '黑龙江省红十字(森工总)医院': '森工总医院',
 };
@@ -814,6 +902,7 @@ export function buildBuildings(scene, data, styles, collision) {
     glassBelt: new THREE.MeshStandardMaterial({ color: 0x2f5366, roughness: 0.1, metalness: 0.65, envMapIntensity: 1.5, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({ color: 0x274656, roughness: 0.08, metalness: 0.68, envMapIntensity: 1.6, emissive: 0xffb466, emissiveIntensity: 0 }),
     lobbyGlass: new THREE.MeshStandardMaterial({ color: 0x2c4c5d, roughness: 0.09, metalness: 0.62, envMapIntensity: 1.55, emissive: 0xffb25e, emissiveIntensity: 0 }),
+    glassWarm: new THREE.MeshStandardMaterial({ color: 0x9a8b68, roughness: 0.14, metalness: 0.58, envMapIntensity: 1.45, emissive: 0xffb25e, emissiveIntensity: 0 }),
     windowDark: new THREE.MeshStandardMaterial({ color: 0x1c2a33, roughness: 0.22, metalness: 0.5, envMapIntensity: 1.2 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xc9a050, roughness: 0.32, metalness: 0.85, envMapIntensity: 1.3 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x49443b, roughness: 0.5, metalness: 0.45 }),
@@ -905,9 +994,11 @@ export function buildBuildings(scene, data, styles, collision) {
     const signText = GENERIC_SIGNS[b.name];
     if (b.inside && signText && w > 16) {
       const sw = Math.min(12.5, Math.max(5.5, signText.length * 1.65));
+      // 名称较长（如「野生动物与自然保护地学院」）时按字数缩小字号，避免画布裁切
+      const fpx = Math.min(134, Math.floor(900 / (signText.length + 0.4)));
       const mesh = makeSignMesh({
         text: signText, width: 1024, height: 190, color: '#e6c17c',
-        font: `700 134px ${CN_SERIF}`, stroke: 'rgba(30,22,12,0.9)', strokeWidth: 11, letterSpacing: 6,
+        font: `700 ${fpx}px ${CN_SERIF}`, stroke: 'rgba(30,22,12,0.9)', strokeWidth: Math.max(5, Math.round(11 * fpx / 134)), letterSpacing: Math.min(6, Math.round(fpx * 0.045)),
       }, sw, sw * 0.185);
       const rot = obb.a * D2R;
       mesh.position.set(obb.x + Math.sin(rot) * (d / 2 + 0.32), Math.min(h * 0.82, h - 1.6), -obb.y + Math.cos(rot) * (d / 2 + 0.32));
@@ -941,7 +1032,7 @@ export function buildBuildings(scene, data, styles, collision) {
 
   return {
     root, mats, genericHeight,
-    extraEmissive: [mats.glass, mats.lobbyGlass],
+    extraEmissive: [mats.glass, mats.lobbyGlass, mats.glassWarm],
     hours: null,
   };
 }

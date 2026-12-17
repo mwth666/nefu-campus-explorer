@@ -67,6 +67,13 @@ function buildMats(T) {
     emitWarm: basic(0xffd79a),
     emitCool: basic(0xbfe0ff),
     emitGreen: basic(0x8dffb0),
+    emitAmber: basic(0xffc46b),
+    liquidBlue: basic(0x3f9fd8),
+    liquidGreen: basic(0x5fc07a),
+    liquidAmber: basic(0xe0a13c),
+    liquidPink: basic(0xd86a8a),
+    glassBottle: std({ color: 0xd8eef2, roughness: 0.06, metalness: 0.05, transparent: true, opacity: 0.36, depthWrite: false, envMapIntensity: 1.3 }),
+    paper: std({ color: 0xf1ead8, roughness: 0.92 }),
     petrifiedWood: std({ map: T.petrifiedWood, roughness: 0.82, envMapIntensity: 0.4 }),
     win: new THREE.MeshBasicMaterial({ map: T.windowView, toneMapped: false, fog: false }),
   };
@@ -92,7 +99,7 @@ class Kit {
   }
   seg(lx0, lz0, lx1, lz1, r = 0.14) {
     const [ax, ay] = this.m(lx0, lz0), [bx, by] = this.m(lx1, lz1);
-    this.collision.addSegment(ax, ay, bx, by, r, this.spec.id);
+    return this.collision.addSegment(ax, ay, bx, by, r, this.spec.id);
   }
   circ(lx, lz, r) { const [x, y] = this.m(lx, lz); this.collision.addCircle(x, y, r, this.spec.id); }
   block(x0, x1, z0, z1, r = 0.1) {
@@ -292,6 +299,38 @@ class Kit {
     const hg = new THREE.CylinderGeometry(0.024, 0.024, 0.62, 8); hg.translate(x1 - 0.13, Math.min(1.2, leafH * 0.36), 0.07); add(hg, 'gold');
     this.extras.push(grp);
   }
+  /** 可交互的教室门：铰链在 (x, z0+0.08)，门扇沿 +z；关闭时挡住门洞，可向室内（x<0 向 -x，x>0 向 +x）打开 */
+  classDoor(x, z0, z1, h, opts = {}) {
+    const L = z1 - z0 - 0.16, H = h, t = 0.06;
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z0 + 0.08);
+    const baseRot = -Math.PI / 2;
+    grp.rotation.y = baseRot;
+    const add = (geo, mat) => { const m = new THREE.Mesh(geo, this.mats[mat] || mat); m.castShadow = false; m.receiveShadow = true; grp.add(m); return m; };
+    // 门扇（木门 + 上部玻璃窗）
+    let g = new THREE.BoxGeometry(L - 0.04, H, t); g.translate(L / 2, H / 2, 0); add(g, opts.mat || 'woodMid');
+    for (const yy of [0.12, H * 0.46]) { g = new THREE.BoxGeometry(L - 0.02, 0.09, t + 0.02); g.translate(L / 2, yy, 0); add(g, 'woodDark'); }
+    const gw = L - 0.34, gh = Math.min(1.0, H * 0.36), gy = H - 0.32 - gh / 2;
+    g = new THREE.BoxGeometry(gw, gh, t + 0.014); g.translate(L / 2, gy, 0); add(g, 'glassPanel');
+    for (const sx of [L / 2 - gw / 2 - 0.05, L / 2 + gw / 2 + 0.05]) { g = new THREE.BoxGeometry(0.07, gh + 0.12, t + 0.03); g.translate(sx, gy, 0); add(g, 'woodDark'); }
+    for (const sy of [gy - gh / 2 - 0.04, gy + gh / 2 + 0.04]) { g = new THREE.BoxGeometry(gw + 0.16, 0.07, t + 0.03); g.translate(L / 2, sy, 0); add(g, 'woodDark'); }
+    // 把手（两侧）
+    for (const sz of [-1, 1]) {
+      const hg = new THREE.CylinderGeometry(0.022, 0.022, 0.5, 8); hg.translate(L - 0.2, 1.05, sz * 0.07); add(hg, 'gold');
+      const pl = new THREE.BoxGeometry(0.05, 0.16, 0.02); pl.translate(L - 0.2, 1.05, sz * 0.045); add(pl, 'gold');
+    }
+    this.extras.push(grp);
+    const segIdx = this.seg(x, z0 + 0.12, x, z1 - 0.12, 0.1);
+    const door = {
+      id: this.spec.id + ':' + (opts.id || 'door'),
+      defId: this.spec.id, label: opts.label || '教室门', zone: opts.zone || opts.label || '',
+      group: grp, baseRot, angle: 0, target: 0,
+      openDelta: (opts.openDir ?? (x < 0 ? -1 : 1)) * 1.62,
+      closedSeg: segIdx, center: this.m(x, (z0 + z1) / 2), x, z0, z1, h: H,
+    };
+    this.mgr.doors.push(door);
+    return door;
+  }
   /** 门洞过门石 + 地垫 + 门框（室内一侧） */
   doorway(x0, x1, z0, z1, floorMat, tile, h, mat = 'woodDark') {
     this.quad(floorMat, x0, x1, z0, z1, 0.004, tile);
@@ -405,6 +444,150 @@ function plaque(k, x, z, ry, lines) {
   const tex = k.T.plate(lines, { W: 640, H: 420 });
   k.panel(tex, 0.8, 0.53, x, 1.2, z, ry, { rough: 0.5 });
   k.circ(x, z, 0.2);
+}
+
+/* ---------------------------------------------------------------- 学科道具 */
+/** 桌面电脑：显示器朝 ry 方向（默认 +x），键盘在屏幕前方；y0 为桌面高度 */
+function computer(k, x, z, ry = Math.PI / 2, y0 = 0.76) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const P = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+  let p = P(0, 0);
+  k.boxC('black', p[0], p[1], 0.24, 0.17, y0, y0 + 0.025, ry);
+  p = P(0, -0.02);
+  k.boxC('metal', p[0], p[1], 0.05, 0.05, y0 + 0.025, y0 + 0.14, ry);
+  p = P(0, -0.03);
+  k.boxC('black', p[0], p[1], 0.5, 0.045, y0 + 0.12, y0 + 0.44, ry);
+  p = P(0, 0.002);
+  k.boxC('emitCool', p[0], p[1], 0.43, 0.014, y0 + 0.16, y0 + 0.4, ry);
+  p = P(0, 0.28);
+  k.boxC('white', p[0], p[1], 0.33, 0.12, y0, y0 + 0.02, ry);
+  p = P(0, 0.34);
+  k.boxC('black', p[0], p[1], 0.12, 0.09, y0, y0 + 0.015, ry);
+}
+/** 显微镜：底座 + 镜臂 + 载物台 + 倾斜镜筒 + 目镜 */
+function microscope(k, x, z, ry = 0) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const P = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+  k.boxC('metal', x, z, 0.26, 0.34, 0.74, 0.78, ry);
+  let p = P(0, -0.13);
+  k.cyl('metal', p[0], p[1], 0.78, 1.12, 0.032, 0.042, 8);
+  p = P(0, -0.01);
+  k.boxC('black', p[0], p[1], 0.2, 0.2, 0.84, 0.875, ry);
+  p = P(0, -0.02);
+  k.cylL('steel', p[0], 0.98, p[1], 0, 0, 0.1, 0, 0.045, 0.035, 0.3, 10, 0.42, 0);
+  p = P(0, 0.055);
+  k.cylL('black', p[0], 1.13, p[1], 0, 0, 0.04, 0, 0.028, 0.032, 0.1, 8, 0.42, 0);
+  p = P(0, 0.0);
+  k.boxC('emitCool', p[0], p[1], 0.09, 0.09, 0.875, 0.89, ry);
+}
+/** 烧杯：玻璃杯 + 彩色液体 */
+function beaker(k, x, z, r = 0.07, h = 0.2, liquid = 'liquidBlue', y0 = 0.78) {
+  k.cyl('glassBottle', x, z, y0, y0 + h, r, r * 0.92, 12);
+  k.cyl(liquid, x, z, y0 + 0.006, y0 + h * 0.6, r * 0.82, r * 0.78, 12);
+}
+/** 锥形瓶 */
+function flask(k, x, z, liquid = 'liquidGreen', y0 = 0.78) {
+  k.sph('glassBottle', x, y0 + 0.1, z, 0.115, 1, 0.95, 1, 12);
+  k.cyl('glassBottle', x, z, y0 + 0.18, y0 + 0.34, 0.035, 0.045, 10);
+  k.sph(liquid, x, y0 + 0.075, z, 0.088, 1, 0.7, 1, 10);
+}
+/** 试剂瓶（带瓶盖） */
+function reagentBottle(k, x, z, liquid = 'liquidAmber', y0 = 0.78) {
+  k.cyl('glassBottle', x, z, y0, y0 + 0.16, 0.055, 0.06, 10);
+  k.cyl(liquid, x, z, y0 + 0.01, y0 + 0.1, 0.048, 0.05, 10);
+  k.cyl('black', x, z, y0 + 0.16, y0 + 0.2, 0.035, 0.035, 10);
+}
+/** 试管架（6 支试管） */
+function testTubes(k, x, z, ry = 0) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const P = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+  let p = P(0, 0);
+  k.boxC('woodMid', p[0], p[1], 0.42, 0.12, 0.78, 0.82, ry);
+  k.boxC('woodMid', p[0], p[1], 0.42, 0.12, 0.9, 0.93, ry);
+  const cols = ['liquidBlue', 'liquidGreen', 'liquidAmber', 'liquidPink', 'liquidBlue', 'liquidGreen'];
+  for (let i = 0; i < 6; i++) {
+    p = P(-0.16 + i * 0.064, 0);
+    k.cyl('glassBottle', p[0], p[1], 0.8, 0.99, 0.018, 0.018, 8);
+    k.cyl(cols[i], p[0], p[1], 0.805, 0.87, 0.013, 0.013, 8);
+  }
+}
+/** 物理演示台：斜面 + 小车 + 滑轮 + 悬挂砝码 */
+function physicsDemo(k, x, z, ry = 0) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const P = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+  // 底座
+  k.boxC('woodMid', x, z, 1.5, 0.7, 0, 0.8, ry);
+  k.boxC('woodLight', x, z, 1.56, 0.76, 0.8, 0.86, ry);
+  // 斜面（本地坐标里绕 z 倾斜）
+  const slope = new THREE.BoxGeometry(1.0, 0.05, 0.46);
+  slope.rotateZ(0.3); slope.rotateY(ry); slope.translate(x, 0.99, z);
+  k.add('woodLight', slope);
+  // 小车
+  let p = P(-0.2, 0);
+  k.boxC('fabricRed', p[0], p[1], 0.24, 0.2, 1.02, 1.12, ry);
+  p = P(-0.2, 0.1); k.cyl('black', p[0], p[1], 1.0, 1.07, 0.035, 0.035, 8);
+  p = P(-0.2, -0.1); k.cyl('black', p[0], p[1], 1.0, 1.07, 0.035, 0.035, 8);
+  // 滑轮支架 + 细线 + 砝码
+  p = P(0.62, 0);
+  k.cyl('metal', p[0], p[1], 0.86, 1.28, 0.02, 0.025, 8);
+  p = P(0.62, 0);
+  k.torus('steel', p[0], 1.28, p[1], 0.07, 0.014, 16, 6, 0, ry);
+  p = P(0.62, 0.12);
+  k.boxC('fabricRed', p[0], p[1], 0.14, 0.14, 0.94, 1.12, ry);
+  k.boxC('steel', p[0], p[1], 0.16, 0.16, 0.9, 0.94, ry);
+}
+/** 元素周期表（简化但可读） */
+function periodicTable() {
+  const W = 1024, H = 640;
+  return tex(W, H, (g) => {
+    g.fillStyle = '#10261f'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#c9a050'; g.lineWidth = 5; g.strokeRect(12, 12, W - 24, H - 24);
+    g.fillStyle = '#e9c67e'; g.font = `700 44px ${CN_SERIF}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText('元素周期表', 36, 46);
+    g.font = `500 20px ${CN_SANS}`; g.fillStyle = 'rgba(240,231,210,0.7)';
+    g.fillText('PERIODIC TABLE OF ELEMENTS', 290, 50);
+    const cols = ['#3b6e8f', '#7a3b2a', '#5c7a3a', '#8a6a3a', '#4a5a7a', '#6a4a7a', '#3f7a6a', '#8a4a5a'];
+    const rows = [
+      ['H', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'He'],
+      ['Li', 'Be', '', '', '', '', '', '', '', '', '', '', 'B', 'C', 'N', 'O', 'F', 'Ne'],
+      ['Na', 'Mg', '', '', '', '', '', '', '', '', '', '', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar'],
+      ['K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn', 'Ga', 'Ge', 'As', 'Se', 'Br', 'Kr'],
+      ['Rb', 'Sr', 'Y', 'Zr', 'Nb', 'Mo', 'Tc', 'Ru', 'Rh', 'Pd', 'Ag', 'Cd', 'In', 'Sn', 'Sb', 'Te', 'I', 'Xe'],
+      ['Cs', 'Ba', 'La', 'Hf', 'Ta', 'W', 'Re', 'Os', 'Ir', 'Pt', 'Au', 'Hg', 'Tl', 'Pb', 'Bi', 'Po', 'At', 'Rn'],
+      ['Fr', 'Ra', 'Ac', 'Rf', 'Db', 'Sg', 'Bh', 'Hs', 'Mt', 'Ds', 'Rg', 'Cn', 'Nh', 'Fl', 'Mc', 'Lv', 'Ts', 'Og'],
+    ];
+    const x0 = 36, y0 = 86, cw = 52, ch = 70, gap = 3;
+    rows.forEach((row, ri) => row.forEach((sym, ci) => {
+      if (!sym) return;
+      const x = x0 + ci * (cw + gap), y = y0 + ri * (ch + gap);
+      const grp = (ci <= 1 && ri >= 3) || sym === 'H' ? 0 : ci >= 15 ? 5 : ci >= 12 ? 3 : ci >= 2 && ri >= 3 ? 2 : 1;
+      g.fillStyle = cols[grp % cols.length]; g.fillRect(x, y, cw, ch);
+      g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+      g.fillStyle = '#f4eedf'; g.font = `700 24px ${CN_SANS}`; g.textAlign = 'center'; g.fillText(sym, x + cw / 2, y + ch / 2 + 1);
+    }));
+    g.textAlign = 'left'; g.font = `500 20px ${CN_SANS}`; g.fillStyle = 'rgba(240,231,210,0.62)';
+    g.fillText('氢氦锂铍硼 · 碳氮氧氟氖 · 钠镁铝硅磷 · 硫氯氩钾钙', 36, H - 34);
+  }, { repeat: false });
+}
+/** 课堂幻灯片（深色投影幕） */
+function slideTex(title, sub, lines) {
+  const W = 1024, H = 576;
+  return tex(W, H, (g) => {
+    const gr = g.createLinearGradient(0, 0, W, H);
+    gr.addColorStop(0, '#0d2138'); gr.addColorStop(1, '#153a57');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#e9c67e'; g.fillRect(0, 0, 14, H);
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#f4eedf'; g.font = `700 54px ${CN_SERIF}`; g.fillText(title, 62, 86);
+    g.fillStyle = 'rgba(233,198,126,0.85)'; g.font = `500 28px ${CN_SANS}`; g.fillText(sub, 64, 146);
+    g.strokeStyle = 'rgba(233,198,126,0.45)'; g.lineWidth = 2; g.beginPath(); g.moveTo(60, 180); g.lineTo(W - 60, 180); g.stroke();
+    g.font = `500 34px ${CN_SANS}`;
+    lines.forEach((ln, i) => {
+      g.fillStyle = ln.startsWith('!') ? '#f0c06a' : '#e8e2d4';
+      g.fillText(ln.replace(/^!/, ''), 70, 244 + i * 64);
+    });
+    g.fillStyle = 'rgba(240,231,210,0.5)'; g.font = `500 22px ${CN_SANS}`; g.fillText('东北林业大学 · 丹青楼', W - 330, H - 34);
+  }, { repeat: false });
 }
 
 /* ================================================================== 室内定义 */
@@ -706,10 +889,10 @@ SPECS.push({
   id: 'danqing', name: '丹青楼', zone: '丹青楼 · 二层门厅', floorY: 4.6,
   rooms: [
     { x0: -13.5, x1: 13.5, z0: -9.5, z1: 14.0, ceil: 4.8, zone: '丹青楼 · 二层门厅' },
-    { x0: -37.0, x1: -13.74, z0: -9.5, z1: 6.5, ceil: 3.5, zone: '丹青楼 · 201 智慧教室' },
-    { x0: -37.0, x1: -13.74, z0: 6.6, z1: 14.0, ceil: 3.5, zone: '丹青楼 · 202 研讨室' },
-    { x0: 13.74, x1: 37.0, z0: -9.5, z1: 6.5, ceil: 3.5, zone: '丹青楼 · 203 教室' },
-    { x0: 13.74, x1: 37.0, z0: 6.6, z1: 14.0, ceil: 3.5, zone: '丹青楼 · 204 阶梯教室' },
+    { x0: -37.0, x1: -13.74, z0: -9.5, z1: 6.5, ceil: 3.5, zone: '丹青楼 · 201 计算机教室' },
+    { x0: -37.0, x1: -13.74, z0: 6.6, z1: 14.0, ceil: 3.5, zone: '丹青楼 · 202 生物研讨室' },
+    { x0: 13.74, x1: 37.0, z0: -9.5, z1: 6.5, ceil: 3.5, zone: '丹青楼 · 203 化学教室' },
+    { x0: 13.74, x1: 37.0, z0: 6.6, z1: 14.0, ceil: 3.5, zone: '丹青楼 · 204 物理阶梯教室' },
     { x0: -52.0, x1: -37.1, z0: -9.5, z1: 6.5, ceil: 3.5, zone: '丹青楼 · 西侧楼梯间' },
     { x0: 37.1, x1: 52.0, z0: -9.5, z1: 6.5, ceil: 3.5, zone: '丹青楼 · 教师办公室' },
   ],
@@ -759,6 +942,23 @@ SPECS.push({
       [-13.74, -13.5, -1.1, 1.1], [-13.74, -13.5, 8.6, 10.8],
       [13.5, 13.74, -1.1, 1.1], [13.5, 13.74, 8.6, 10.8],
     ]) k.doorway(xa, xb, za, zb, 'floorTerrazzo', 2.4, 2.5);
+    // 四间教室的可交互门（默认关着，走近按 E 开关）
+    k.classDoor(-13.62, -1.1, 1.1, 2.42, { id: '201', label: '201 计算机教室', zone: '丹青楼 · 201 计算机教室' });
+    k.classDoor(-13.62, 8.6, 10.8, 2.42, { id: '202', label: '202 生物研讨室', zone: '丹青楼 · 202 生物研讨室' });
+    k.classDoor(13.62, -1.1, 1.1, 2.42, { id: '203', label: '203 化学教室', zone: '丹青楼 · 203 化学教室' });
+    k.classDoor(13.62, 8.6, 10.8, 2.42, { id: '204', label: '204 物理阶梯教室', zone: '丹青楼 · 204 物理阶梯教室' });
+    // 门楣上的教室门牌（走廊侧）
+    for (const [num, name, sub, side, z] of [
+      ['201', '计算机教室', '程序设计 · 数据结构', 'L', 0],
+      ['202', '生物研讨室', '细胞生物学 · 生态学', 'L', 9.7],
+      ['203', '化学教室', '无机化学 · 化学实验', 'R', 0],
+      ['204', '物理阶梯教室', '大学物理 · 力学演示', 'R', 9.7],
+    ]) {
+      const xb0 = side === 'L' ? -13.5 : 13.44, xb1 = side === 'L' ? -13.44 : 13.5;
+      k.box('woodDark', xb0, xb1, 2.76, 3.2, z - 0.78, z + 0.78);
+      k.panel(T.plate([`${num} · ${name}`, sub], { W: 900, H: 280 }), 1.36, 0.4,
+        side === 'L' ? -13.42 : 13.42, 2.98, z, side === 'L' ? Math.PI / 2 : -Math.PI / 2, { rough: 0.6 });
+    }
 
     // 门厅主墙、电子屏、上下楼导视
     k.box('woodDark', -4.6, 4.6, 1.5, 4.3, -9.5, -9.4);
@@ -799,55 +999,109 @@ SPECS.push({
     k.wall('wall', -37.24, -9.62, -13.5, -9.62, HC);
     k.wall('wall', -37.24, 6.62, -13.5, 6.62, HC);
     k.box('woodDark', -37.0, -36.93, 0.78, 2.86, -4.5, 1.3);
-    k.panel(T.blackboard, 5.6, 1.97, -36.92, 1.82, -1.6, Math.PI / 2, { rough: 0.9 });
+    k.panel(T.blackboards.cs, 5.6, 1.97, -36.92, 1.82, -1.6, Math.PI / 2, { rough: 0.9 });
     k.box('woodDark', -36.98, -36.78, 0.7, 0.78, -4.5, 1.3);
     k.box('white', -36.95, -36.87, 0.78, 0.82, -2.6, -2.5); k.box('red', -36.95, -36.87, 0.78, 0.82, -1.9, -1.8);
     k.sign({ text: '把国土绘成丹青', width: 1100, height: 190, color: '#7a3b2a', font: `700 118px ${CN_KAI}`, letterSpacing: 10 }, 4.6, 0.8, -36.96, 3.12, -1.6, Math.PI / 2);
     k.box('woodMid', -35.6, -34.3, 0, 0.98, -2.4, -0.8);
     k.box('woodLight', -35.7, -34.2, 0.98, 1.04, -2.5, -0.7);
-    k.box('black', -35.3, -34.6, 1.04, 1.32, -1.9, -1.5);
-    k.box('emitCool', -35.27, -34.63, 1.07, 1.29, -1.5, -1.48);
-    k.panel(T.plate(['201 · 智慧教室', '多媒体录播 · 沉浸式课堂'], { W: 900, H: 300 }), 1.2, 0.4, -34.29, 0.55, -1.6, Math.PI / 2, { rough: 0.6 });
+    computer(k, -34.72, -1.6, Math.PI / 2, 1.04);
+    k.panel(T.plate(['201 · 计算机教室', '程序设计 · 数据结构与算法'], { W: 900, H: 300 }), 1.2, 0.4, -34.29, 0.55, -1.6, Math.PI / 2, { rough: 0.6 });
     k.block(-35.72, -34.18, -2.52, -0.68, 0.1);
     chair(k, -34.0, -1.6, -Math.PI / 2, 'woodMid', 'metal');
-    for (const dx of [-31.2, -27.9, -24.6, -21.3, -18.0]) for (const dz of [-6.2, -2.7, 0.9, 4.3]) studentDesk(k, dx, dz, Math.PI / 2, 2);
+    // 学生机位：5 列 × 4 排，每张桌上配显示器与键盘
+    for (const dx of [-31.2, -27.9, -24.6, -21.3, -18.0]) for (const dz of [-6.2, -2.7, 0.9, 4.3]) {
+      studentDesk(k, dx, dz, Math.PI / 2, 2);
+      computer(k, dx + 0.12, dz, Math.PI / 2);
+    }
     for (const wx of [-33.2, -29.6, -26.0, -22.4, -18.8]) windowPane(k, wx, 2.05, 6.46, 2.3, 1.65, Math.PI);
-    k.panel(T.board('学习园地', [
-      ['高数答疑', '每周二、四 19:00 · 204'], ['英语角', '周三 18:30 · 二层门厅'], ['自习角', '三层 · 8:00–22:00'], ['失物招领', '二层门厅'],
-    ], { sub: 'LEARNING CORNER', foot: '丹青楼 · 201 教室' }), 2.4, 1.5, -27.5, 2.15, -9.36, 0, { rough: 0.75 });
-    k.panel(T.poster('替山河妆成锦绣', '第一教学楼 · 锦绣楼', ['#一栋“绘成丹青”，一栋“妆成锦绣”', '丹青楼与锦绣楼的名字是一对，合起来正好是东林人献给祖国山河的祝愿。'], { band: '#7a3b2a' }), 1.2, 1.74, -22.4, 2.05, -9.36, 0, { rough: 0.8 });
+    k.panel(T.board('上机与答疑', [
+      ['程序设计上机', '周二 19:00 · 201'], ['算法竞赛训练', '周四 19:00 · 204'], ['课程答疑', '周五 16:00 · 201'], ['在线题库', '校园网 · 程序设计'],
+    ], { sub: 'PROGRAMMING LAB', foot: '丹青楼 · 201 计算机教室' }), 2.4, 1.5, -27.5, 2.15, -9.36, 0, { rough: 0.75 });
+    k.panel(T.poster('程序设计', '计算机科学与技术 · 第一门课', ['#从一行代码开始', '把问题拆成步骤，再用 Python 讲给计算机听：循环、函数、列表、字典——每一章都对应一次上机实验。', '写不出来的时候，先把最小的例子跑通。'], { band: '#27483d' }), 1.2, 1.74, -22.4, 2.05, -9.36, 0, { rough: 0.8 });
     plant(k, -36.2, 5.7, 0.95);
 
-    // ================= 202 研讨室（西侧北间） =================
+    // ================= 202 生物研讨室（西侧北间） =================
     shell(-37.0, -13.74, 6.6, 14.0, HC);
     k.wall('wall', -37.24, 14.12, -13.5, 14.12, HC);
-    k.panel(T.plate(['202 · 研讨室', '小组讨论 · 6–8 人'], { W: 900, H: 280 }), 1.5, 0.47, -19.5, 1.9, 14.02, Math.PI, { rough: 0.6 });
+    k.panel(T.plate(['202 · 生物研讨室', '细胞生物学 · 生态学 · 小组讨论'], { W: 900, H: 280 }), 1.6, 0.5, -19.5, 1.9, 14.02, Math.PI, { rough: 0.6 });
     k.box('woodDark', -36.98, -36.88, 0.95, 2.5, 8.4, 12.6);
-    k.panel(T.blackboard, 3.4, 1.3, -36.86, 1.75, 10.5, Math.PI / 2, { rough: 0.9 });
+    k.panel(T.blackboards.bio, 3.4, 1.3, -36.86, 1.75, 10.5, Math.PI / 2, { rough: 0.9 });
     for (const cx of [-31.5, -25.5, -19.5]) {
       k.box('deskTop', cx - 2.2, cx + 2.2, 0.73, 0.78, 9.5, 11.0);
       for (const sx of [-1, 1]) k.box('metal', cx + sx * 2.0 - 0.05, cx + sx * 2.0 + 0.05, 0, 0.73, 9.6, 10.9);
       for (const sx of [-1.3, 0, 1.3]) { chair(k, cx + sx, 8.7, 0, 'woodMid', 'metal'); chair(k, cx + sx, 11.8, Math.PI, 'woodMid', 'metal'); }
       k.block(cx - 2.3, cx + 2.3, 9.4, 11.1, 0.08);
+      // 每张桌上放两台显微镜 + 培养皿与标本盘
+      microscope(k, cx - 1.45, 10.28, 0.35);
+      microscope(k, cx + 1.35, 10.22, -0.3);
+      k.cyl('glassBottle', cx - 0.2, 10.3, 0.78, 0.81, 0.09, 0.09, 12);
+      k.cyl('liquidGreen', cx - 0.2, 10.3, 0.785, 0.8, 0.075, 0.075, 12);
+      k.box('woodMid', cx + 0.35, cx + 1.0, 0.78, 0.81, 9.62, 9.95);
+      k.box('paper', cx + 0.42, cx + 0.93, 0.81, 0.825, 9.68, 9.89);
+      k.sph('leaf2', cx + 0.67, 0.85, 9.79, 0.09, 1.3, 0.35, 1.0, 8);
     }
+    // 标本柜（北墙）：玻璃罐里的植物与昆虫标本
+    k.box('woodMid', -35.2, -28.2, 0, 1.95, 13.3, 13.9);
+    k.box('woodLight', -35.3, -28.1, 1.95, 2.02, 13.25, 13.95);
+    for (const yy of [0.62, 1.18]) k.box('woodDark', -35.1, -28.3, yy, yy + 0.05, 13.92, 13.96);
+    const jarCols = ['liquidGreen', 'liquidAmber', 'liquidBlue', 'liquidPink'];
+    for (let i = 0; i < 7; i++) {
+      const jx = -34.6 + i * 0.9;
+      for (const yy of [0.67, 1.23]) {
+        k.cyl('glassBottle', jx, 13.6, yy, yy + 0.34, 0.1, 0.1, 10);
+        k.cyl(jarCols[(i + (yy > 1 ? 1 : 0)) % 4], jx, 13.6, yy + 0.01, yy + 0.2, 0.08, 0.08, 10);
+        k.cyl('black', jx, 13.6, yy + 0.34, yy + 0.38, 0.09, 0.09, 10);
+      }
+    }
+    k.block(-35.3, -28.1, 13.2, 13.98, 0.08);
+    k.panel(T.poster('生物多样性', '生命科学 · 观察与记录', ['#从一片叶子开始', '校园里的每一棵树、每一只鸟，都是活的教材。带上放大镜和记录本，去知园走一圈，你会发现一个比课本更丰富的世界。'], { band: '#27483d' }), 1.1, 1.6, -16.6, 2.0, 14.02, Math.PI, { rough: 0.8 });
     for (const wx of [-33.5, -27.5, -21.5]) windowPane(k, wx, 2.1, 6.46, 2.2, 1.6, Math.PI);
-    plant(k, -16.2, 13.1, 0.9);
+    plant(k, -16.2, 12.9, 0.9);
 
-    // ================= 203 教室（东侧南间，黑板在东墙） =================
+    // ================= 203 化学教室（东侧南间，黑板在东墙） =================
     shell(13.74, 37.0, -9.5, 6.5, HC);
     k.wall('wall', 37.12, -9.62, 37.12, 14.12, HC);
     k.wall('wall', 13.5, -9.62, 37.24, -9.62, HC);
     k.wall('wall', 13.5, 6.62, 37.24, 6.62, HC);
     k.box('woodDark', 36.93, 37.0, 0.78, 2.86, -4.6, 1.4);
-    k.panel(T.blackboard, 5.4, 1.9, 36.91, 1.82, -1.6, -Math.PI / 2, { rough: 0.9 });
+    k.panel(T.blackboards.chem, 5.4, 1.9, 36.91, 1.82, -1.6, -Math.PI / 2, { rough: 0.9 });
+    // 元素周期表（东墙北段）
+    k.box('woodDark', 36.92, 36.98, 1.12, 2.98, 3.4, 6.2);
+    k.panel(T.periodicTable, 2.66, 1.66, 36.9, 2.05, 4.8, -Math.PI / 2, { rough: 0.8 });
+    // 讲台 / 演示台
     k.box('woodMid', 33.8, 35.4, 0, 0.98, -2.5, -0.7);
     k.box('woodLight', 33.7, 35.5, 0.98, 1.04, -2.6, -0.6);
-    k.box('black', 34.1, 34.6, 1.04, 1.32, -1.9, -1.4);
-    k.panel(T.plate(['203 · 教室', '第二教学楼 · 丹青楼'], { W: 900, H: 280 }), 1.3, 0.4, 34.4, 0.55, -1.6, -Math.PI / 2, { rough: 0.6 });
+    k.panel(T.plate(['203 · 化学教室', '无机化学 · 化学平衡 · 滴定实验'], { W: 900, H: 300 }), 1.3, 0.4, 34.4, 0.55, -1.6, -Math.PI / 2, { rough: 0.6 });
     k.block(33.7, 35.5, -2.6, -0.6, 0.1);
-    for (const dx of [18.5, 22, 25.5, 29, 32.5]) for (const dz of [-6.2, -2.7, 0.9, 4.3]) studentDesk(k, dx, dz, -Math.PI / 2, 2);
+    // 演示台上的玻璃仪器：烧杯、锥形瓶、试剂瓶、试管架
+    beaker(k, 34.02, -2.16, 0.075, 0.22, 'liquidBlue', 1.04);
+    beaker(k, 34.0, -1.62, 0.06, 0.17, 'liquidPink', 1.04);
+    flask(k, 34.28, -2.28, 'liquidGreen', 1.04);
+    reagentBottle(k, 34.7, -2.2, 'liquidAmber', 1.04);
+    reagentBottle(k, 34.94, -2.02, 'liquidBlue', 1.04);
+    testTubes(k, 34.75, -1.25, Math.PI / 2);
+    // 学生实验桌：成排课桌 + 试管架与烧杯
+    for (const dx of [18.5, 22, 25.5, 29, 32.5]) for (const dz of [-6.2, -2.7, 0.9, 4.3]) {
+      studentDesk(k, dx, dz, -Math.PI / 2, 2);
+      if (dz === -6.2 || dz === 4.3) {
+        testTubes(k, dx, dz + 0.42, 0);
+        beaker(k, dx, dz - 0.4, 0.05, 0.15, dz === -6.2 ? 'liquidBlue' : 'liquidGreen');
+      }
+    }
+    // 试剂柜（北墙）：成排试剂瓶与洗瓶
+    k.box('woodMid', 25.2, 31.4, 0, 1.9, -9.1, -8.5);
+    k.box('woodLight', 25.1, 31.5, 1.9, 1.96, -9.15, -8.45);
+    for (const yy of [0.62, 1.18]) k.box('woodDark', 25.3, 31.3, yy, yy + 0.05, -8.52, -8.48);
+    const bottleCols = ['liquidBlue', 'liquidGreen', 'liquidAmber', 'liquidPink'];
+    for (let i = 0; i < 6; i++) {
+      const bx = 25.8 + i * 0.95;
+      reagentBottle(k, bx, -8.8, bottleCols[i % 4], 0.67);
+      reagentBottle(k, bx + 0.35, -8.8, bottleCols[(i + 2) % 4], 1.23);
+    }
+    k.block(25.1, 31.5, -9.15, -8.45, 0.08);
     for (const wx of [18, 22.5, 27, 31.5]) windowPane(k, wx, 2.05, 6.46, 2.2, 1.6, Math.PI);
-    k.panel(T.poster('教室使用公约', '丹青楼 · 203', ['#随手关灯，带走纸屑', '下课请把桌椅复位，让下节课的同学有一张干净的桌子。'], { band: '#27483d' }), 1.3, 1.9, 20, 2.05, -9.36, 0, { rough: 0.8 });
+    k.panel(T.poster('化学实验安全守则', '丹青楼 · 203 化学教室', ['#安全第一，规范操作', '1. 进入实验室必须穿实验服，戴护目镜；', '2. 闻气体用扇闻法，严禁直接对鼻；', '3. 加热试管时管口不对人；', '4. 废液倒入指定回收桶，不得倒入水槽。'], { band: '#7a3b2a' }), 1.3, 1.9, 20, 2.05, -9.36, 0, { rough: 0.8 });
     plant(k, 35.8, 5.6, 0.9);
 
     // ================= 204 阶梯教室（东侧北间） =================
@@ -863,9 +1117,13 @@ SPECS.push({
       }
     }
     k.box('black', 36.93, 37.0, 1.3, 3.1, 8.4, 12.6);
-    k.panel(T.screen, 3.6, 1.8, 36.91, 2.2, 10.5, -Math.PI / 2, { basic: true });
+    k.panel(T.slidePhysics, 3.6, 1.8, 36.91, 2.2, 10.5, -Math.PI / 2, { basic: true });
+    // 演示区（东侧前排）：斜面小车 + 滑轮 + 砝码
+    physicsDemo(k, 35.35, 12.35, 0);
+    k.block(34.5, 36.15, 11.9, 12.8, 0.08);
+    k.panel(T.poster('大学物理', '力学 · 电磁学 · 光学', ['#从牛顿到爱因斯坦', '物理课不只是在纸上推公式。斜面小车、单摆、透镜成像——每个结论都要先在实验室里亲眼看见。'], { band: '#27483d' }), 1.2, 1.7, 29.8, 2.05, 14.02, Math.PI, { rough: 0.8 });
     for (const wx of [19, 24, 29, 34]) windowPane(k, wx, 2.1, 6.46, 2.2, 1.6, Math.PI);
-    k.panel(T.plate(['204 · 阶梯教室', '可容纳 120 人 · 大班授课'], { W: 900, H: 280 }), 1.6, 0.5, 18.5, 2.2, 14.02, Math.PI, { rough: 0.6 });
+    k.panel(T.plate(['204 · 物理阶梯教室', '大学物理 · 可容纳 120 人'], { W: 900, H: 280 }), 1.6, 0.5, 18.5, 2.2, 14.02, Math.PI, { rough: 0.6 });
 
     // ================= 西侧楼梯间（隔窗可见，井口封栏） =================
     shell(-52.0, -37.1, -9.5, 6.5, HC, false);
@@ -921,7 +1179,7 @@ SPECS.push({
   id: 'jinxiu', name: '锦绣楼', zone: '锦绣楼 · 一层大厅', floorY: 1.0,
   rooms: [
     { x0: -11.5, x1: 11.5, z0: -8.5, z1: 10.5, ceil: 4.4 },
-    { x0: -35.0, x1: -11.74, z0: -8.5, z1: 4.5, ceil: 3.4, zone: '锦绣楼 · 101 教室' },
+    { x0: -35.0, x1: -11.74, z0: -8.5, z1: 4.5, ceil: 3.4, zone: '锦绣楼 · 101 数学教室' },
   ],
   elev: [
     { x0: -60.845, x1: 60.845, z0: -12.1, z1: 12.1, h: 1.0 },
@@ -949,6 +1207,10 @@ SPECS.push({
     k.glassDoor(-1.8, 11.36, -1, 1.72, 3.1, 80, 'trimCream', 'lobbyGlass');
     k.glassDoor(1.8, 11.36, 1, 1.72, 3.1, 80, 'trimCream', 'lobbyGlass');
     k.doorway(-11.74, -11.5, -1.0, 1.0, 'floorTerrazzo', 2.4, 2.5);
+    // 101 教室的可交互门（大厅侧有门牌）
+    k.classDoor(-11.62, -1.0, 1.0, 2.42, { id: '101', label: '101 数学教室', zone: '锦绣楼 · 101 数学教室' });
+    k.box('woodDark', -11.5, -11.44, 2.76, 3.2, -0.78, 0.78);
+    k.panel(T.plate(['101 · 数学教室', '高等数学 · 线性代数'], { W: 900, H: 280 }), 1.36, 0.4, -11.42, 2.98, 0, Math.PI / 2, { rough: 0.6 });
 
     // 后墙：锦绣楼
     k.box('woodDark', -4.4, 4.4, 1.45, 4.05, -8.5, -8.4);
@@ -983,9 +1245,10 @@ SPECS.push({
 
     // 黑板（西墙）
     k.box('woodDark', -35.0, -34.93, 0.78, 2.72, -4.7, 0.7);
-    k.panel(T.blackboard, 5.2, 1.83, -34.92, 1.76, -2.0, Math.PI / 2, { rough: 0.9 });
+    k.panel(T.blackboards.math, 5.2, 1.83, -34.92, 1.76, -2.0, Math.PI / 2, { rough: 0.9 });
     k.box('woodDark', -34.98, -34.78, 0.7, 0.78, -4.7, 0.7);
     k.sign({ text: '替山河妆成锦绣', width: 1100, height: 190, color: '#7a3b2a', font: `700 118px ${CN_KAI}`, letterSpacing: 10 }, 4.4, 0.76, -34.96, 3.0, -2.0, Math.PI / 2);
+    k.panel(T.poster('数学之美', '高等数学 · 线性代数', ['#公式背后是秩序', '从函数与极限到矩阵与特征值，数学教给我们的不只是计算，更是一种把复杂问题说清楚的方式。'], { band: '#27483d' }), 1.15, 1.62, -34.96, 2.0, 2.7, Math.PI / 2, { rough: 0.8 });
 
     // 讲台
     k.box('woodMid', -33.7, -32.5, 0, 0.98, -2.8, -1.2);
@@ -1355,6 +1618,7 @@ export class InteriorManager {
     this.root.name = 'interiors';
     scene.add(this.root);
     this.defs = [];
+    this.doors = [];
     for (const spec of SPECS) {
       const b = campus.buildings.find((x) => interiorKeyOf(x) === spec.id);
       if (!b) { console.warn('[interior] building not found for', spec.id); continue; }
@@ -1374,6 +1638,7 @@ export class InteriorManager {
         door: spec.door, doorMap: kit.m(spec.door.lx, spec.door.lz), entryMap: kit.m(spec.door.lx, entryZ),
         lights: kit.lights, active: 0,
       };
+      def.doors = this.doors.filter((dr) => dr.defId === spec.id);
       this.defs.push(def);
       spec.def = def;
     }
@@ -1453,7 +1718,35 @@ export class InteriorManager {
     }
     return best;
   }
+  /** 室内、靠近某间教室的门（可交互开关） */
+  classDoorNear(mx, my, maxD = 2.3) {
+    const ins = this.insideAt(mx, my);
+    if (!ins) return null;
+    let best = null, bd = maxD;
+    for (const dr of this.doors) {
+      if (dr.defId !== ins.id) continue;
+      const d = Math.hypot(mx - dr.center[0], my - dr.center[1]);
+      if (d < bd) { bd = d; best = dr; }
+    }
+    return best;
+  }
+  /** 开关教室门：返回 true 表示这次是开门 */
+  toggleDoor(dr) {
+    const opening = dr.target === 0;
+    dr.target = opening ? dr.openDelta : 0;
+    if (opening) this.collision.setSegmentEnabled(dr.closedSeg, false);
+    return opening;
+  }
   update(dt, t, ts, px, py) {
+    // 教室门开合动画 + 碰撞切换
+    for (const dr of this.doors) {
+      if (Math.abs(dr.angle - dr.target) > 0.0005) {
+        dr.angle += (dr.target - dr.angle) * Math.min(1, dt * 7.5);
+        if (Math.abs(dr.angle - dr.target) < 0.004) dr.angle = dr.target;
+        dr.group.rotation.y = dr.baseRot + dr.angle;
+        if (dr.target === 0 && Math.abs(dr.angle) < 0.07) this.collision.setSegmentEnabled(dr.closedSeg, true);
+      }
+    }
     const w = ts && typeof ts.window === 'number' ? ts.window : 0;
     // 窗外天色
     const c = this.mats.win.color;

@@ -85,12 +85,12 @@ export class CollisionWorld {
     }
   }
 
-  /** 胶囊形墙段（两端点 + 半厚 r）：室内隔墙、外墙、台基围栏都用它 */
+  /** 胶囊形墙段（两端点 + 半厚 r）：室内隔墙、外墙、台基围栏都用它；返回段索引（可用于开关门碰撞） */
   addSegment(ax, ay, bx, by, r = 0.16, tag = '') {
     const idx = this.segments.length;
     const minX = Math.min(ax, bx) - r, maxX = Math.max(ax, bx) + r;
     const minY = Math.min(ay, by) - r, maxY = Math.max(ay, by) + r;
-    this.segments.push({ ax, ay, bx, by, r, minX, maxX, minY, maxY, stamp: 0 });
+    this.segments.push({ ax, ay, bx, by, r, minX, maxX, minY, maxY, stamp: 0, tag, disabled: false });
     const c = this.segCell, pad = r + 1.2;
     for (let gx = Math.floor((minX - pad) / c); gx <= Math.floor((maxX + pad) / c); gx++) {
       for (let gy = Math.floor((minY - pad) / c); gy <= Math.floor((maxY + pad) / c); gy++) {
@@ -99,6 +99,13 @@ export class CollisionWorld {
         this.segBuckets.get(k).push(idx);
       }
     }
+    return idx;
+  }
+
+  /** 开 / 关某段碰撞（教室门用） */
+  setSegmentEnabled(idx, on) {
+    const sg = this.segments[idx];
+    if (sg) sg.disabled = !on;
   }
 
   _nearSegments(x, y, r, stamp) {
@@ -112,6 +119,7 @@ export class CollisionWorld {
           const sg = this.segments[i];
           if (sg.stamp === stamp) continue;
           sg.stamp = stamp;
+          if (sg.disabled) continue;
           if (x + r < sg.minX || x - r > sg.maxX || y + r < sg.minY || y - r > sg.maxY) continue;
           out.push(sg);
         }

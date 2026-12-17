@@ -565,6 +565,13 @@ class Game {
         if (score < bestScore) { bestScore = score; best = { type: 'npc', npc: n, dist: d }; }
       }
     }
+    // 室内教室门：靠近时提示开关门
+    const cdoor = this.interiors ? this.interiors.classDoorNear(this.px, this.py, 2.3) : null;
+    if (cdoor) {
+      const d = Math.hypot(this.px - cdoor.center[0], this.py - cdoor.center[1]);
+      const score = 0.22 + d / 12;
+      if (score < bestScore) { bestScore = score; best = { type: 'classdoor', door: cdoor, dist: d }; }
+    }
     // 建筑入口：站在门外时提示「走进 · XX」
     const door = this.interiors ? this.interiors.doorNear(this.px, this.py, 4.0) : null;
     if (door) {
@@ -586,6 +593,9 @@ class Game {
     } else if (it.type === 'door') {
       const d = it.door;
       this.hud.setPrompt('E', `走进 · ${d.door.label}`, d.door.sub || '门开着，直接走进去也可以');
+    } else if (it.type === 'classdoor') {
+      const dr = it.door, open = dr.target !== 0;
+      this.hud.setPrompt('E', `${open ? '关上' : '打开'} · ${dr.label}`, open ? '门开着，可以直接进出' : '门关着，按 E 打开');
     } else {
       const d = it.npc.def;
       this.hud.setPrompt('E', `交谈 · ${d.name}`, d.role || '');
@@ -597,6 +607,14 @@ class Game {
     const it = this.findInteraction();
     if (!it) return;
     if (it.type === 'door') { this.enterInterior(it.door); return; }
+    if (it.type === 'classdoor') {
+      const dr = it.door;
+      const opening = this.interiors.toggleDoor(dr);
+      if (opening) this.audio.whoosh(); else this.audio.click();
+      this.hud.toast(`${opening ? '打开' : '关上'} <b>${dr.label}</b>`, 1500);
+      this.updatePrompt();
+      return;
+    }
     if (it.type === 'stamp') {
       const st = it.stamp;
       const isNew = !this.collected.has(st.id);
@@ -672,6 +690,15 @@ class Game {
     this.hud.startDialogue(npcObj.def);
     this.audio.blip();
     this.hud.drawMini(this._miniInfo());
+    // 彩蛋：和 201–204 四位学科老师都聊过天后，结束时给一个小提示
+    const def = npcObj.def;
+    if (def.subject) {
+      if (!this._metTeachers) this._metTeachers = new Set();
+      if (!this._metTeachers.has(def.id)) {
+        this._metTeachers.add(def.id);
+        if (this._metTeachers.size >= 4 && !this._teacherDone) { this._teacherDone = true; this._teacherToast = true; }
+      }
+    }
   }
   advanceDialogue() {
     if (this.state !== 'dialogue') return;
@@ -688,6 +715,11 @@ class Game {
     this.audio.click();
     this.state = 'playing';
     this.last = performance.now();
+    if (this._teacherToast) {
+      this._teacherToast = false;
+      this.audio.chime();
+      this.hud.toast('已和四位学科老师聊过天 · <b>东林理科通</b>', 3400);
+    }
     if (relock) this.lockPointer();
     this.updatePrompt();
   }
@@ -700,7 +732,7 @@ class Game {
     const hasInput = f !== 0 || s !== 0;
     if (hasInput && this.sitting) this.sitting = false;
     const running = hasInput && (k.has('ShiftLeft') || k.has('ShiftRight'));
-    const targetSpeed = (hasInput && !this.sitting) ? (running ? 5.3 : 2.6) : 0;
+    const targetSpeed = (hasInput && !this.sitting) ? (running ? 7.0 : 2.6) : 0;
     this.speed = damp(this.speed, targetSpeed, hasInput ? 8.5 : 11, dt);
     if (this.speed < 0.015) this.speed = 0;
 

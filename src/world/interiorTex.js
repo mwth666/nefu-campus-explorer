@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { createCanvas, makeCanvasTexture, roundRect, wrapText, makeRng } from './util.js';
 import { CN_SERIF, CN_SANS, CN_KAI, makePlate } from './signs.js';
 
+const CN_MONO = '"Cascadia Mono","Consolas","DejaVu Sans Mono",monospace';
 const T = {};
 
 function tex(w, h, draw, opts = {}) {
@@ -241,10 +242,10 @@ function bookshelf() {
   }, { repeat: true });
 }
 
-function blackboard() {
+function blackboardBase(subject, draw) {
   return tex(1024, 360, (g, w, h) => {
     g.fillStyle = '#1e3a2d'; g.fillRect(0, 0, w, h);
-    const rng = makeRng('blackboard');
+    const rng = makeRng('blackboard-' + subject);
     // 粉笔灰
     for (let i = 0; i < 26; i++) {
       const x = rng.range(0, w), y = rng.range(0, h), r = rng.range(40, 150);
@@ -252,8 +253,24 @@ function blackboard() {
       gr.addColorStop(0, 'rgba(255,255,255,0.035)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    const chalk = 'rgba(244,244,234,0.92)';
-    g.fillStyle = chalk; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    draw(g, w, h, rng);
+    // 划痕
+    g.strokeStyle = 'rgba(255,255,255,0.06)'; g.lineWidth = 1.5;
+    for (let i = 0; i < 12; i++) { g.beginPath(); const y = rng.range(20, h - 20); g.moveTo(rng.range(0, 300), y); g.lineTo(rng.range(600, w), y + rng.range(-8, 8)); g.stroke(); }
+  }, { repeat: false });
+}
+
+const CHALK = 'rgba(244,244,234,0.92)';
+const CHALK_DIM = 'rgba(244,244,234,0.76)';
+const CHALK_YELLOW = 'rgba(248,224,140,0.9)';
+const CHALK_CYAN = 'rgba(150,220,235,0.88)';
+const CHALK_PINK = 'rgba(245,170,165,0.86)';
+
+function blackboardMath() {
+  return blackboardBase('math', (g) => {
+    const chalk = CHALK;
+    g.fillStyle = chalk;
     g.font = `700 42px ${CN_KAI}`;
     g.fillText('《高等数学》 第一章  函数与极限', 46, 56);
     g.font = `500 30px ${CN_KAI}`;
@@ -270,10 +287,134 @@ function blackboard() {
     g.beginPath(); g.moveTo(700, 250); g.lineTo(960, 250); g.stroke();
     g.beginPath(); g.moveTo(720, 250); g.bezierCurveTo(790, 250, 810, 110, 930, 112); g.stroke();
     g.font = `500 24px ${CN_KAI}`; g.fillText('y = f (x)', 870, 92);
-    // 划痕
-    g.strokeStyle = 'rgba(255,255,255,0.06)'; g.lineWidth = 1.5;
-    for (let i = 0; i < 12; i++) { g.beginPath(); const y = rng.range(20, h - 20); g.moveTo(rng.range(0, 300), y); g.lineTo(rng.range(600, w), y + rng.range(-8, 8)); g.stroke(); }
-  }, { repeat: false });
+  });
+}
+
+function blackboardCS() {
+  return blackboardBase('cs', (g) => {
+    g.fillStyle = CHALK; g.font = `700 42px ${CN_KAI}`;
+    g.fillText('《数据结构与算法》 第 6 章  树与二叉树', 46, 54);
+    g.font = `500 29px ${CN_KAI}`; g.fillStyle = CHALK_CYAN;
+    g.fillText('一、二叉树的定义      二、先序 / 中序 / 后序遍历', 48, 108);
+    g.fillStyle = CHALK_YELLOW; g.font = `500 28px ${CN_MONO}`;
+    g.fillText('def inorder(node):', 56, 156);
+    g.fillText('    if node:', 56, 190);
+    g.fillText('        inorder(node.left)', 56, 224);
+    g.fillText('        visit(node)', 56, 258);
+    g.fillText('        inorder(node.right)', 56, 292);
+    g.fillStyle = CHALK; g.font = `500 26px ${CN_KAI}`;
+    g.fillText('时间复杂度 O(n) · 空间 O(h)', 58, 336);
+    // 右侧：二叉树 + 遍历顺序
+    const n = (x, y, label, col = CHALK) => {
+      g.beginPath(); g.arc(x, y, 22, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 3; g.stroke();
+      g.fillStyle = col; g.font = `600 24px ${CN_MONO}`; g.textAlign = 'center'; g.fillText(label, x, y + 1); g.textAlign = 'left';
+    };
+    const edge = (x1, y1, x2, y2) => { g.strokeStyle = CHALK_DIM; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x1, y1 + 20); g.lineTo(x2, y2 - 20); g.stroke(); };
+    edge(820, 92, 760, 168); edge(820, 92, 890, 168);
+    edge(760, 168, 716, 246); edge(760, 168, 804, 246); edge(890, 168, 946, 246);
+    n(820, 88, 'A', CHALK_YELLOW); n(756, 168, 'B', CHALK_CYAN); n(890, 168, 'C', CHALK_CYAN);
+    n(712, 248, 'D', CHALK); n(800, 248, 'E', CHALK); n(948, 248, 'F', CHALK_PINK);
+    g.fillStyle = CHALK_DIM; g.font = `500 25px ${CN_KAI}`;
+    g.fillText('中序：D B E A C F', 690, 306);
+    g.fillStyle = CHALK_PINK; g.font = `500 24px ${CN_KAI}`;
+    g.fillText('思考：如何求树的高度？', 690, 342);
+  });
+}
+
+function blackboardChem() {
+  return blackboardBase('chem', (g) => {
+    g.fillStyle = CHALK; g.font = `700 42px ${CN_KAI}`;
+    g.fillText('《普通化学》 第 3 章  化学平衡', 46, 54);
+    g.font = `500 29px ${CN_KAI}`; g.fillStyle = CHALK_CYAN;
+    g.fillText('一、可逆反应      二、平衡常数 K      三、勒夏特列原理', 48, 108);
+    g.fillStyle = CHALK_YELLOW; g.font = `500 30px ${CN_KAI}`;
+    g.fillText('N₂(g) + 3H₂(g)  ⇌  2NH₃(g)    ΔH = −92.4 kJ·mol⁻¹', 56, 164);
+    g.fillStyle = CHALK; g.fillText('K = [NH₃]² / ( [N₂] · [H₂]³ )', 56, 218);
+    g.fillStyle = CHALK_DIM; g.font = `500 27px ${CN_KAI}`;
+    g.fillText('升温 → 平衡向吸热方向移动；加压 → 向气体分子数减小的方向移动', 56, 272);
+    g.fillText('实验：用 0.100 mol/L NaOH 滴定盐酸，记录 pH 变化曲线', 56, 318);
+    // 右侧：锥形瓶 + 滴定管 + 曲线
+    g.strokeStyle = CHALK_CYAN; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(820, 70); g.lineTo(820, 170); g.stroke();
+    g.strokeRect(808, 70, 24, 100);
+    g.beginPath(); g.moveTo(820, 176); g.lineTo(796, 252); g.lineTo(796, 286); g.lineTo(844, 286); g.lineTo(844, 252); g.closePath(); g.stroke();
+    g.fillStyle = 'rgba(140,210,230,0.25)'; g.fill();
+    g.fillStyle = CHALK_DIM; g.font = `500 22px ${CN_KAI}`; g.fillText('滴定实验', 786, 322);
+    // 曲线
+    g.strokeStyle = CHALK_YELLOW; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(890, 260); g.lineTo(890, 120); g.moveTo(886, 260); g.lineTo(1000, 260); g.stroke();
+    g.beginPath(); g.moveTo(896, 244); g.bezierCurveTo(936, 240, 944, 232, 950, 186); g.bezierCurveTo(956, 142, 974, 138, 998, 136); g.stroke();
+    g.fillStyle = CHALK_PINK; g.beginPath(); g.arc(950, 186, 5, 0, Math.PI * 2); g.fill();
+    g.font = `500 20px ${CN_MONO}`; g.fillText('pH', 872, 124); g.fillText('V', 986, 282);
+  });
+}
+
+function blackboardBio() {
+  return blackboardBase('bio', (g) => {
+    g.fillStyle = CHALK; g.font = `700 42px ${CN_KAI}`;
+    g.fillText('《普通生物学》 第 4 章  细胞的结构与功能', 46, 54);
+    g.font = `500 29px ${CN_KAI}`; g.fillStyle = CHALK_CYAN;
+    g.fillText('一、细胞膜      二、细胞器      三、光合作用', 48, 108);
+    g.fillStyle = CHALK_YELLOW; g.font = `500 29px ${CN_KAI}`;
+    g.fillText('6CO₂ + 6H₂O  —光照/叶绿体→  C₆H₁₂O₆ + 6O₂', 56, 162);
+    g.fillStyle = CHALK; g.font = `500 27px ${CN_KAI}`;
+    g.fillText('• 细胞膜：磷脂双分子层，控制物质进出', 56, 218);
+    g.fillText('• 线粒体：有氧呼吸的主要场所', 56, 258);
+    g.fillText('• 叶绿体：光合作用的场所，含叶绿素', 56, 298);
+    g.fillStyle = CHALK_PINK; g.font = `500 25px ${CN_KAI}`;
+    g.fillText('观察：洋葱表皮细胞质壁分离实验', 56, 338);
+    // 右侧：细胞简图
+    g.strokeStyle = CHALK_CYAN; g.lineWidth = 3;
+    g.beginPath(); g.ellipse(860, 190, 120, 92, 0, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = CHALK_DIM; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(840, 176, 36, 0, Math.PI * 2); g.stroke();          // 细胞核
+    g.fillStyle = 'rgba(150,220,235,0.28)'; g.fill();
+    g.fillStyle = CHALK_YELLOW;
+    for (const [x, y, r] of [[760, 230, 13], [900, 242, 12], [930, 160, 11], [806, 128, 10]]) { g.beginPath(); g.ellipse(x, y, r * 1.5, r * 0.8, 0.5, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = CHALK; g.font = `500 22px ${CN_KAI}`;
+    g.fillText('细胞核', 800, 152); g.fillText('叶绿体', 930, 262); g.fillText('细胞膜', 760, 112);
+    g.strokeStyle = CHALK_DIM; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(858, 152); g.lineTo(836, 168); g.moveTo(928, 252); g.lineTo(904, 238); g.moveTo(780, 118); g.lineTo(800, 132); g.stroke();
+  });
+}
+
+function blackboardPhysics() {
+  return blackboardBase('physics', (g) => {
+    g.fillStyle = CHALK; g.font = `700 42px ${CN_KAI}`;
+    g.fillText('《大学物理》 第 2 章  牛顿运动定律', 46, 54);
+    g.font = `500 29px ${CN_KAI}`; g.fillStyle = CHALK_CYAN;
+    g.fillText('一、牛顿三定律      二、动量守恒      三、机械能守恒', 48, 108);
+    g.fillStyle = CHALK_YELLOW; g.font = `600 34px ${CN_MONO}`;
+    g.fillText('F = m a', 56, 164);
+    g.font = `500 29px ${CN_KAI}`;
+    g.fillText('v = v₀ + a t        x = v₀ t + ½ a t²', 56, 216);
+    g.fillStyle = CHALK; g.fillText('m₁v₁ + m₂v₂ = m₁v₁′ + m₂v₂′', 56, 266);
+    g.fillStyle = CHALK_DIM; g.font = `500 26px ${CN_KAI}`;
+    g.fillText('例题：质量为 m 的滑块沿倾角 θ 的斜面下滑，求加速度 a', 56, 316);
+    g.fillStyle = CHALK_PINK; g.fillText('作业：P58 2-3、2-7', 56, 348);
+    // 右侧：斜面受力图
+    g.strokeStyle = CHALK; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(760, 300); g.lineTo(1010, 300); g.lineTo(1010, 170); g.closePath(); g.stroke();
+    // 滑块
+    g.save(); g.translate(900, 224); g.rotate(Math.atan2(-130, 250) * -1);
+    g.strokeStyle = CHALK_YELLOW; g.lineWidth = 3; g.strokeRect(-26, -22, 52, 34); g.restore();
+    // 受力箭头
+    const arrow = (x1, y1, x2, y2, col) => { g.strokeStyle = col; g.lineWidth = 2.6; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - 8, y2 - 5); g.lineTo(x2 - 8, y2 + 5); g.closePath(); g.fillStyle = col; g.fill(); };
+    arrow(900, 214, 900, 120, CHALK_CYAN); arrow(900, 214, 900, 296, CHALK_PINK); arrow(900, 214, 980, 214, CHALK_YELLOW);
+    g.font = `500 22px ${CN_MONO}`; g.fillStyle = CHALK_CYAN; g.fillText('N', 908, 126);
+    g.fillStyle = CHALK_PINK; g.fillText('mg', 908, 290); g.fillStyle = CHALK_YELLOW; g.fillText('f', 984, 208);
+    g.fillStyle = CHALK; g.font = `500 22px ${CN_KAI}`; g.fillText('θ', 986, 292);
+  });
+}
+
+function blackboard(subject = 'math') {
+  switch (subject) {
+    case 'cs': return blackboardCS();
+    case 'chem': return blackboardChem();
+    case 'bio': return blackboardBio();
+    case 'physics': return blackboardPhysics();
+    default: return blackboardMath();
+  }
 }
 
 /* ---------------------------------------------------------------- 展板 / 海报 / 屏幕 */
@@ -599,6 +740,95 @@ function menuBoard(title, items, accent = '#a8332a') {
   }, { repeat: false });
 }
 
+/* ---------------------------------------------------------------- 元素周期表 / 课件幻灯片 */
+function periodicTable() {
+  const W = 1024, H = 640;
+  return tex(W, H, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, '#10253a'); gr.addColorStop(1, '#0b1a29');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#e9c67e'; g.font = `700 40px ${CN_SERIF}`;
+    g.fillText('元素周期表', 44, 52);
+    g.fillStyle = 'rgba(240,231,210,0.6)'; g.font = `500 22px ${CN_SANS}`;
+    g.fillText('Periodic Table of the Elements', 250, 56);
+    g.textAlign = 'right'; g.fillStyle = 'rgba(240,231,210,0.5)'; g.font = `500 20px ${CN_SANS}`;
+    g.fillText('丹青楼 · 203 化学教室', W - 44, 56);
+    g.strokeStyle = 'rgba(233,198,126,0.45)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(40, 86); g.lineTo(W - 40, 86); g.stroke();
+
+    const rows = [
+      ['H', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'He'],
+      ['Li', 'Be', '', '', '', '', '', '', '', '', '', '', 'B', 'C', 'N', 'O', 'F', 'Ne'],
+      ['Na', 'Mg', '', '', '', '', '', '', '', '', '', '', 'Al', 'Si', 'P', 'S', 'Cl', 'Ar'],
+      ['K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn', 'Ga', 'Ge', 'As', 'Se', 'Br', 'Kr'],
+      ['Rb', 'Sr', 'Y', 'Zr', 'Nb', 'Mo', 'Tc', 'Ru', 'Rh', 'Pd', 'Ag', 'Cd', 'In', 'Sn', 'Sb', 'Te', 'I', 'Xe'],
+      ['Cs', 'Ba', 'La', 'Hf', 'Ta', 'W', 'Re', 'Os', 'Ir', 'Pt', 'Au', 'Hg', 'Tl', 'Pb', 'Bi', 'Po', 'At', 'Rn'],
+      ['Fr', 'Ra', 'Ac', 'Rf', 'Db', 'Sg', 'Bh', 'Hs', 'Mt', 'Ds', 'Rg', 'Cn', 'Nh', 'Fl', 'Mc', 'Lv', 'Ts', 'Og'],
+    ];
+    const cols = ['#c9846a', '#d9a06a', '#d98a8a', '#b98fc0', '#8fa8d8', '#7fc4a0', '#6fb7c9'];
+    const x0 = 44, y0 = 104, cw = (W - 88) / 18, ch = 60, gap = 4;
+    g.textAlign = 'center';
+    rows.forEach((row, r) => {
+      row.forEach((sym, c) => {
+        if (!sym) return;
+        const x = x0 + c * cw, y = y0 + r * (ch + gap);
+        const col = r === 0 ? '#7fc4a0' : r === 1 ? (c < 2 ? '#d9a06a' : c > 11 ? '#7fc4a0' : '#d98a8a')
+          : r === 2 ? (c < 2 ? '#d9a06a' : c > 11 ? '#7fc4a0' : '#d98a8a')
+          : c < 2 ? '#c9846a' : c < 12 ? '#d98a8a' : c > 12 ? '#7fc4a0' : '#d9a06a';
+        g.fillStyle = col; g.globalAlpha = 0.82;
+        roundRect(g, x + 1.5, y, cw - gap, ch, 5); g.fill();
+        g.globalAlpha = 1;
+        g.fillStyle = '#14202c';
+        g.font = `700 ${sym.length > 1 ? 19 : 22}px ${CN_SANS}`;
+        g.fillText(sym, x + cw / 2, y + ch / 2 + 1);
+      });
+    });
+    // 镧系 / 锕系占位
+    g.fillStyle = 'rgba(240,231,210,0.55)'; g.font = `500 18px ${CN_SANS}`; g.textAlign = 'left';
+    g.fillText('La* 镧系：La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu', 44, H - 86);
+    g.fillText('Ac* 锕系：Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr', 44, H - 60);
+    g.fillStyle = '#e9c67e'; g.font = `600 22px ${CN_SANS}`;
+    g.fillText('口诀：氢氦锂铍硼，碳氮氧氟氖，钠镁铝硅磷，硫氯氩钾钙', 44, H - 26);
+    void cols;
+  }, { repeat: false });
+}
+
+function slideTex(title, sub, lines) {
+  const W = 1024, H = 576;
+  return tex(W, H, (g) => {
+    const gr = g.createLinearGradient(0, 0, W, H);
+    gr.addColorStop(0, '#0d2340'); gr.addColorStop(0.6, '#14365c'); gr.addColorStop(1, '#0a1a2e');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // 顶部金色竖条 + 标题
+    g.fillStyle = '#e2bd76'; g.fillRect(64, 56, 8, 96);
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#f4eedf'; g.font = `700 50px ${CN_SERIF}`;
+    g.fillText(title, 92, 84);
+    if (sub) { g.fillStyle = 'rgba(233,198,126,0.85)'; g.font = `500 24px ${CN_SANS}`; g.fillText(sub, 94, 136); }
+    g.strokeStyle = 'rgba(233,198,126,0.35)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(64, 178); g.lineTo(W - 64, 178); g.stroke();
+    // 正文
+    let y = 240;
+    for (const raw of lines) {
+      const hi = raw.startsWith('!');
+      const text = hi ? raw.slice(1) : raw;
+      if (hi) {
+        g.fillStyle = 'rgba(233,198,126,0.14)';
+        roundRect(g, 64, y - 28, W - 128, 56, 10); g.fill();
+      }
+      g.fillStyle = hi ? '#f3cf86' : '#e6eef8';
+      g.font = `${hi ? '700' : '500'} 34px ${CN_SANS}`;
+      g.fillText(text, 88, y);
+      y += 68;
+    }
+    // 页脚
+    g.fillStyle = 'rgba(240,231,210,0.4)'; g.font = `500 20px ${CN_SANS}`;
+    g.fillText('东北林业大学 · 大学物理', 64, H - 36);
+    g.textAlign = 'right'; g.fillText('2026 秋季学期', W - 64, H - 36);
+  }, { repeat: false });
+}
+
 /* ---------------------------------------------------------------- 对外接口 */
 export function getInteriorTextures() {
   if (T.ready) return T;
@@ -610,7 +840,16 @@ export function getInteriorTextures() {
   T.tileWhite = tileWhite();
   T.medallion = medallion();
   T.bookshelf = bookshelf();
-  T.blackboard = blackboard();
+  T.blackboard = blackboard('math');
+  T.blackboards = { math: T.blackboard, cs: blackboard('cs'), chem: blackboard('chem'), bio: blackboard('bio'), physics: blackboard('physics') };
+  T.periodicTable = periodicTable();
+  T.slidePhysics = slideTex('大学物理 · 牛顿运动定律', '第 2 章 · 力学', [
+    '• 牛顿第二定律：F = m a',
+    '• 匀变速直线运动：v = v₀ + a t',
+    '• 动量守恒：m₁v₁ + m₂v₂ = 常量',
+    '!例：斜面滑块 a = g (sinθ − μ cosθ)',
+    '实验：斜面小车 + 打点计时器',
+  ]);
   T.screen = screen();
   T.emblem = emblem();
   T.windowView = windowView();

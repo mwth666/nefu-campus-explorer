@@ -155,6 +155,119 @@ export const NPCS = [
       '吃饱了可以往西散步，红房子就在知行桥附近。秋天树叶一黄，那一带特别出片。',
     ],
   },
+  // ---------- 室内人物：丹青楼 201–204 四位学科老师 ----------
+  {
+    id: 'li', name: '李老师', role: '计算机与人工智能学院 · 201 计算机教室', x: -348.62, y: -103.61, facing: 2.68, subject: 'cs',
+    outfit: { jacket: 0x2f4a5e, pants: 0x2a2f38, shoes: 0x1d1d1f, skin: 0xe6bd9c, hair: 0x24201c, backpack: null, longHair: false, glasses: true, badge: true },
+    lines: [
+      '欢迎来到 201 计算机教室。找个机位坐下吧——当然，站着听也行。',
+      '这学期讲数据结构与算法：链表、栈、队列、二叉树，还有排序。黑板上那棵二叉树，中序遍历是什么？D B E A C F，想出来了吗？',
+      '写代码最怕的不是报错，是“我觉得它应该对”。报错至少还告诉你哪一行错了。',
+      '上机课在周二晚上，算法竞赛训练在周四。感兴趣的话，随时来蹭课。',
+    ],
+  },
+  {
+    id: 'wang', name: '王老师', role: '生命科学学院 · 202 生物研讨室', x: -345.3, y: -108.17, facing: 2.68, subject: 'bio',
+    outfit: { jacket: 0xe8e4d8, pants: 0x4c5a52, shoes: 0x3a342e, skin: 0xe9c2a2, hair: 0x2c241f, backpack: null, longHair: true, glasses: true },
+    lines: [
+      '小心别碰桌上的显微镜——刚调好焦，正看着洋葱表皮细胞呢。',
+      '生物这门课，一半在书本里，一半在显微镜下。你看这个培养皿，绿色的是培养的藻类。',
+      '202 是研讨室，我们常在这里小组讨论：校园里有多少种树？知园里那块样地，我们数过三十多种。',
+      '北墙那排标本罐里泡着植物与昆虫标本，别怕，它们已经“退休”很久了。',
+    ],
+  },
+  {
+    id: 'zhao', name: '赵老师', role: '化学化工与资源利用学院 · 203 化学教室', x: -321.17, y: -41.99, facing: -0.46, subject: 'chem',
+    outfit: { jacket: 0xf0efe9, pants: 0x343a45, shoes: 0x26262a, skin: 0xe4b998, hair: 0x1f1a16, backpack: null, longHair: false, glasses: true, badge: true },
+    lines: [
+      '同学，进实验室先看一眼墙上的安全守则：实验服、护目镜，一个都不能少。',
+      '黑板上写的是合成氨：N₂ + 3H₂ ⇌ 2NH₃，ΔH = −92.4 kJ·mol⁻¹。猜猜降温对平衡有什么影响？',
+      '演示台上有烧杯、锥形瓶和试剂瓶，颜色好看，但可不是饮料。',
+      '东墙那张元素周期表，背不下来没关系——先记住“氢氦锂铍硼”。',
+    ],
+  },
+  {
+    id: 'sun', name: '孙老师', role: '理学院 · 204 物理阶梯教室', x: -312.75, y: -46.17, facing: -0.46, subject: 'physics',
+    outfit: { jacket: 0x4a5568, pants: 0x2b303a, shoes: 0x1f1f22, skin: 0xecc4a4, hair: 0x3a332c, backpack: null, longHair: false, glasses: true },
+    lines: [
+      '204 是阶梯教室，能坐一百二十人，物理课人多的时候过道都站满。',
+      '屏幕上是牛顿运动定律。记住：力不是维持运动的原因，是改变运动状态的原因。',
+      '前面演示台上是斜面小车装置，a = g(sinθ − μcosθ)。看起来简单，考试时不少人把摩擦力方向画反。',
+      '学物理有个笨办法：每次写完公式，都问一句“这个量的单位对吗”。',
+    ],
+  },
+  {
+    id: 'chenMath', name: '陈老师', role: '理学院 · 锦绣楼 101 数学教室', x: -259.82, y: 76.37, facing: 2.70, subject: 'math',
+    outfit: { jacket: 0x6b4f3a, pants: 0x33383f, shoes: 0x2a2622, skin: 0xe8c09f, hair: 0x4a4038, backpack: null, longHair: true, glasses: true },
+    lines: [
+      '101 是数学教室。别被黑板上的积分吓到，高数其实是一门“把变化说清楚”的语言。',
+      '这学期讲函数、极限、导数与积分，后面还有线性代数的矩阵和特征值。',
+      '给你留道小题：1 + 1/2 + 1/4 + 1/8 + … 等于几？答案是 2——这就是极限。',
+      '锦绣楼承担着全校的公共基础课。数学学好了，物理、化学、计算机都会轻松很多。',
+    ],
+  },
+  // ---------- 其他室内人物：图书馆、俭德园、森林博物馆 ----------
+  {
+    id: 'zhouAyi', name: '周阿姨', role: '图书馆 · 借还书处', x: -329.28, y: -267.19, facing: 1.12,
+    outfit: { jacket: 0x7a3b2e, pants: 0x2e3038, shoes: 0x222222, skin: 0xe9c1a0, hair: 0x3b3530, backpack: null, longHair: true, badge: true },
+    lines: [
+      '借书、还书都在这儿。记得带校园卡，超期可是要罚的——罚你多来几趟图书馆。',
+      '一层西边是阅览区，摆着八张大桌子；后墙一排书架，林业文献是我们的镇馆之宝。',
+      '想查书就先去 OPAC 检索台，输入书名或作者，馆藏位置一目了然。',
+      '嘘——说话小声点。不过你要是问路，我悄悄告诉你。',
+    ],
+  },
+  {
+    id: 'liuAyi', name: '刘阿姨', role: '俭德园 · 一楼窗口', x: 168.97, y: -153.58, facing: -0.46,
+    outfit: { jacket: 0xf1ece0, pants: 0x3a3f47, shoes: 0x2a2a2a, skin: 0xe8bf9e, hair: 0x2a2420, backpack: null, longHair: false, scarf: 0x8f3b2e },
+    lines: [
+      '同学，吃饭啦？今天红烧肉和宫保鸡丁都刚出锅！',
+      '一楼六个窗口：大众快餐、面食、麻辣香锅、铁板盖饭、粥饼早餐，还有饮品水果。',
+      '米饭免费加，但可别剩饭——“光盘行动”，阿姨可盯着你呢。',
+      '吃完记得把餐盘送到门边回收处，下一位同学还等着座位呢。',
+    ],
+  },
+  {
+    id: 'linxi', name: '林溪', role: '森林博物馆 · 讲解员', x: -571.75, y: -612.26, facing: 1.04,
+    outfit: { jacket: 0x24483b, pants: 0x2c3038, shoes: 0x1f1f1f, skin: 0xedc6a6, hair: 0x2b221c, backpack: null, longHair: true, badge: true, scarf: 0xc9a050 },
+    lines: [
+      '欢迎！这里是中国（哈尔滨）森林博物馆，国内首座以森林为主题的专题博物馆。',
+      '大厅中央这根横卧的硅化木，来自上亿年前——树被埋进地下，木质被二氧化硅慢慢替换，年轮还清清楚楚。',
+      '往里走是古鱼化石、华南虎和大熊猫标本，还有红松和巨龙竹。想听讲解的话，在服务台登记就行。',
+      '广场上那几尊铜鹿看到了吗？它们算是博物馆的“门面担当”。',
+    ],
+  },
+  // ---------- 室外新人物：校门、丹青楼前、锦绣楼前 ----------
+  {
+    id: 'zhang', name: '张师傅', role: '校门 · 门卫', x: -22, y: 107.5, facing: 3.14,
+    outfit: { jacket: 0x2b3a4a, pants: 0x22262e, shoes: 0x141414, skin: 0xdfb493, hair: 0x55504a, backpack: null, longHair: false, badge: true },
+    lines: [
+      '同学，回来啦？校门晚上会关，别玩太晚。',
+      '往里走直行就是主楼前广场，喷泉那边正对着主楼，拍照最好看。',
+      '东林校园大得很，从校门走到文博楼得走好一阵子。迷路了就看看路口的指路牌。',
+      '最近总有人在校门口找“东林印记”，你也在集那个吧？',
+    ],
+  },
+  {
+    id: 'wu', name: '吴同学', role: '摄影社 · 大三', x: -294, y: -95, facing: -2.07,
+    outfit: { jacket: 0x394b5a, pants: 0x2d323a, shoes: 0xe3ded3, skin: 0xe9c1a0, hair: 0x201a16, backpack: 0x3b3b40, longHair: false },
+    lines: [
+      '别动别动——这个角度，丹青楼的十层立面配上“把国土绘成丹青”的红幅，绝了。',
+      '傍晚来拍最好，夕阳打在米黄色外墙上，中央那面通高玻璃中庭会反出一层暖光。',
+      '锦绣楼顶上那个圆形玻璃厅也很上镜，还有文博楼前面的铜鹿。',
+      '不过拍照归拍照，可别为了机位踩进花坛里，会被门卫张师傅说的。',
+    ],
+  },
+  {
+    id: 'cheng', name: '程同学', role: '物理实验课代表 · 大二', x: -234.4, y: 88.35, facing: 0.74,
+    outfit: { jacket: 0x4e6b58, pants: 0x3a3f48, shoes: 0xf0ebe1, skin: 0xe5bc9a, hair: 0x2a221d, backpack: 0x8a5a3b, longHair: false, glasses: true },
+    lines: [
+      '刚做完物理实验出来，透镜成像那组数据调了半天。',
+      '东林的公共基础课基本都在锦绣楼和丹青楼：数学在锦绣 101，物理在丹青 204，化学在 203，计算机在 201。',
+      '你要是四门课的老师都聊过一遍，那就算把东林的理科楼逛明白了。',
+      '对了，204 那台斜面小车挺好玩，老师讲牛顿第二定律时就在上面推。',
+    ],
+  },
 ];
 
 // ambient walkers (ping-pong along routes by default, or loop when loop:true)

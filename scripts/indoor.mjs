@@ -159,11 +159,27 @@ export async function run({ page, shot }) {
   s = await state();
   check('走进丹青楼二层门厅', s.inside === 'danqing' && s.zone === '丹青楼 · 二层门厅' && s.groundY === 4.6, `inside=${s.inside} zone=${s.zone} groundY=${s.groundY}`);
   await shot('31-danqing-inside');
+  // 学科内容：五块不同学科的黑板 + 元素周期表 + 物理课件
+  const subj = await ev(() => {
+    const g = window.__game, T = g.interiors.T;
+    const img = (t) => (t && t.image ? t.image.width + 'x' + t.image.height : 'none');
+    return {
+      keys: Object.keys(T.blackboards || {}).sort().join(','),
+      sizes: Object.fromEntries(Object.entries(T.blackboards || {}).map(([k, v]) => [k, img(v)])),
+      periodic: img(T.periodicTable), slide: img(T.slidePhysics),
+      doors: g.interiors.doors.map((d) => ({ id: d.id, defId: d.defId, label: d.label, target: +d.target.toFixed(2), angle: +d.angle.toFixed(2) })),
+    };
+  });
+  check('黑板按学科分为 math/cs/chem/bio/physics 五块', subj.keys === 'bio,chem,cs,math,physics', JSON.stringify(subj.sizes));
+  check('化学元素周期表 / 物理课件贴图已生成', subj.periodic === '1024x640' && subj.slide === '1024x576', `periodic=${subj.periodic} slide=${subj.slide}`);
+  check('五间教室各有一扇可交互门（201–204 + 101）', subj.doors.length === 5 && ['201', '202', '203', '204', '101'].every((n) => subj.doors.some((d) => d.id.endsWith(':' + n))), JSON.stringify(subj.doors.map((d) => d.id)));
+  check('教室门默认全部关闭', subj.doors.every((d) => d.target === 0 && Math.abs(d.angle) < 0.01), JSON.stringify(subj.doors.map((d) => [d.id, d.target, d.angle])));
+
   for (const [lx, lz, off, zone, name] of [
-    [-26.5, -1.5, Math.PI / 2, '丹青楼 · 201 智慧教室', '32-danqing-class201'],
-    [-16.5, 10.8, Math.PI / 2, '丹青楼 · 202 研讨室', '33-danqing-seminar202'],
-    [16.5, -1.5, -Math.PI / 2, '丹青楼 · 203 教室', '34-danqing-class203'],
-    [16.5, 10.8, -Math.PI / 2, '丹青楼 · 204 阶梯教室', '35-danqing-lecture204'],
+    [-26.5, -1.5, Math.PI / 2, '丹青楼 · 201 计算机教室', '32-danqing-class201'],
+    [-16.5, 10.8, Math.PI / 2, '丹青楼 · 202 生物研讨室', '33-danqing-seminar202'],
+    [16.5, -1.5, -Math.PI / 2, '丹青楼 · 203 化学教室', '34-danqing-class203'],
+    [16.5, 10.8, -Math.PI / 2, '丹青楼 · 204 物理阶梯教室', '35-danqing-lecture204'],
   ]) {
     await place('danqing', lx, lz, off);
     await ev(() => { const g = window.__game; g.camPitch = 0.05; });
@@ -172,12 +188,33 @@ export async function run({ page, shot }) {
     check(`走进 ${zone}`, s.inside === 'danqing' && s.zone === zone, `local=(${s.lx},${s.lz}) zone=${s.zone}`);
     await shot(name);
   }
-  // 从门厅直接穿过门洞进入教室
-  await place('danqing', -11.6, 9.7, Math.PI / 2);
-  await wait(300);
-  await page.keyboard.down('KeyW'); await wait(2600); await page.keyboard.up('KeyW'); await wait(300);
+  // ---- 教室门：关闭时挡人 → 按 E 打开 → 走进去 → 再按 E 关上 ----
+  await place('danqing', -11.9, 9.7, Math.PI / 2);
+  await wait(500);
   s = await state();
-  check('从二层门厅能直接走进 202 研讨室', s.inside === 'danqing' && s.lx < -14 && s.zone === '丹青楼 · 202 研讨室', `local=(${s.lx},${s.lz}) zone=${s.zone}`);
+  check('站在 202 门前提示「打开 · 202 生物研讨室」', /打开 · 202 生物研讨室/.test(s.prompt), `"${s.prompt}"`);
+  await page.keyboard.down('KeyW'); await wait(2000); await page.keyboard.up('KeyW'); await wait(300);
+  s = await state();
+  check('门关着时被门扇挡住（停在门厅）', s.inside === 'danqing' && s.zone === '丹青楼 · 二层门厅' && s.lx > -13.4, `local=(${s.lx},${s.lz}) zone=${s.zone}`);
+  await page.keyboard.press('KeyE');
+  await wait(800);
+  const d202open = await ev(() => { const d = window.__game.interiors.doors.find((x) => x.id.endsWith(':202')); return { target: +d.target.toFixed(2), angle: +d.angle.toFixed(2) }; });
+  check('按 E 打开 202 的门（门扇转开）', Math.abs(d202open.target) > 1.5 && Math.abs(d202open.angle) > 1.2, JSON.stringify(d202open));
+  s = await state();
+  check('开门后提示变为「关上 · 202 生物研讨室」', /关上 · 202 生物研讨室/.test(s.prompt), `"${s.prompt}"`);
+  await page.keyboard.down('KeyW'); await wait(3200); await page.keyboard.up('KeyW'); await wait(300);
+  s = await state();
+  check('开门后能从门厅走进 202 生物研讨室', s.inside === 'danqing' && s.lx < -14 && s.zone === '丹青楼 · 202 生物研讨室', `local=(${s.lx},${s.lz}) zone=${s.zone}`);
+  // 回到门厅一侧把门关上，再验证重新被挡
+  await place('danqing', -12.0, 9.7, Math.PI / 2);
+  await wait(500);
+  await page.keyboard.press('KeyE');
+  await wait(1000);
+  const d202close = await ev(() => { const d = window.__game.interiors.doors.find((x) => x.id.endsWith(':202')); return { target: +d.target.toFixed(2), angle: +d.angle.toFixed(2) }; });
+  check('再按 E 把 202 的门关上', d202close.target === 0 && Math.abs(d202close.angle) < 0.08, JSON.stringify(d202close));
+  await page.keyboard.down('KeyW'); await wait(2000); await page.keyboard.up('KeyW'); await wait(300);
+  s = await state();
+  check('关门后重新被门扇挡住', s.zone === '丹青楼 · 二层门厅' && s.lx > -13.4, `local=(${s.lx},${s.lz}) zone=${s.zone}`);
   // 十层全景
   await place('danqing', 0, 72, 0);
   await ev(() => { const g = window.__game; g.camPitch = 0.1; g.zoom = 8; g.zoomCur = 8; g.camDistCur = 8; });
@@ -193,12 +230,70 @@ export async function run({ page, shot }) {
   s = await state();
   check('走进锦绣楼大厅', s.inside === 'jinxiu' && s.zone === '锦绣楼 · 一层大厅', `inside=${s.inside} zone=${s.zone}`);
   await shot('41-jinxiu-inside');
-  await place('jinxiu', -24.0, -1.5);
+  // 101 教室门：先按 E 打开，再走进去
+  await place('jinxiu', -10.3, 0.0, Math.PI / 2);
+  await wait(500);
+  s = await state();
+  check('站在 101 门前提示「打开 · 101 数学教室」', /打开 · 101 数学教室/.test(s.prompt), `"${s.prompt}"`);
+  await page.keyboard.press('KeyE');
+  await wait(800);
+  await page.keyboard.down('KeyW'); await wait(2600); await page.keyboard.up('KeyW'); await wait(300);
+  s = await state();
+  check('打开 101 的门后走进数学教室', s.inside === 'jinxiu' && s.lx < -11.7 && s.zone === '锦绣楼 · 101 数学教室', `local=(${s.lx},${s.lz}) zone=${s.zone}`);
+  await place('jinxiu', -19.2, -1.6, Math.PI / 2);
   await ev(() => { const g = window.__game; g.camPitch = 0.05; });
   await wait(900);
   s = await state();
-  check('进入锦绣楼 101 教室', s.inside === 'jinxiu' && s.lx < -11.7 && s.zone === '锦绣楼 · 101 教室', `local=(${s.lx},${s.lz}) zone=${s.zone}`);
+  check('进入锦绣楼 101 教室', s.inside === 'jinxiu' && s.lx < -11.7 && s.zone === '锦绣楼 · 101 数学教室', `local=(${s.lx},${s.lz}) zone=${s.zone}`);
   await shot('42-jinxiu-class101');
+
+  // ---------- 5.5) 可交互人物：室内学科老师 / 图书管理员 / 食堂阿姨 / 讲解员
+  const npcInfo = await ev(() => {
+    const g = window.__game;
+    return {
+      total: g.npcObjs.length,
+      names: g.npcObjs.map((n) => n.def.name),
+      teachers: g.npcObjs.filter((n) => n.def.subject).map((n) => n.def.id + ':' + n.def.subject),
+      li: (() => { const n = g.npcObjs.find((x) => x.def.id === 'li'); return n ? { y: +n.char.root.position.y.toFixed(2), x: +n.def.x.toFixed(1), yy: +n.def.y.toFixed(1) } : null; })(),
+    };
+  });
+  check('场景中共有 18 位可交互人物', npcInfo.total === 18, `total=${npcInfo.total}`);
+  check('201–204 与 101 配有学科老师（cs/bio/chem/physics/math）', ['cs', 'bio', 'chem', 'physics', 'math'].every((s) => npcInfo.teachers.some((t) => t.endsWith(':' + s))), npcInfo.teachers.join(','));
+  check('室内 NPC 站在教室地板上（李老师 y=4.6）', npcInfo.li && Math.abs(npcInfo.li.y - 4.6) < 0.05, JSON.stringify(npcInfo.li));
+  // 在 201 里靠近李老师交谈
+  await place('danqing', -31.9, 3.0, Math.PI / 2);
+  await wait(600);
+  s = await state();
+  check('靠近李老师出现「交谈 · 李老师」提示', /交谈 · 李老师/.test(s.prompt), `"${s.prompt}"`);
+  await page.keyboard.press('KeyE');
+  await wait(700);
+  const dlg1 = await ev(() => {
+    const g = window.__game;
+    return { state: g.state, name: document.getElementById('dlg-name')?.textContent, role: document.getElementById('dlg-role')?.textContent, talking: g.talkingNpc?.def?.id };
+  });
+  check('E → 与李老师对话（学科角色与台词）', dlg1.state === 'dialogue' && dlg1.name === '李老师' && /计算机/.test(dlg1.role || ''), JSON.stringify(dlg1));
+  await shot('43-danqing-npc-li');
+  // 连续推进对话直到结束
+  for (let i = 0; i < 14; i++) {
+    await page.keyboard.press('KeyE');
+    await wait(120);
+    const st = await ev(() => window.__game.state);
+    if (st === 'playing') break;
+  }
+  const afterDlg = await ev(() => window.__game.state);
+  check('对话结束后回到漫游', afterDlg === 'playing', `state=${afterDlg}`);
+  // 集齐四位学科老师的彩蛋
+  await ev(() => {
+    const g = window.__game;
+    for (const id of ['wang', 'zhao', 'sun']) {
+      const n = g.npcObjs.find((x) => x.def.id === id);
+      if (n) g.startDialogue(n), g.endDialogue(false);
+    }
+  });
+  await wait(400);
+  const toastText = await ev(() => document.getElementById('toasts')?.textContent || '');
+  check('和四位学科老师都聊过天触发彩蛋提示', /东林理科通/.test(toastText), `toast="${toastText.slice(0, 60)}"`);
+  await ev(() => { const g = window.__game; g.hud.el.toasts.innerHTML = ''; });
 
   // ---------- 6) 俭德园
   await place('canteen', 0, 23.4);
